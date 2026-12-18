@@ -10,13 +10,15 @@ Spring Boot 4.2 on Java 25 with SQL Server. It serves `POST /api/students`.
 
 ## Configuration
 
-The app reads four environment variables. A missing database variable stops startup. Nothing secret is committed.
+The app reads six environment variables. A missing database variable stops startup. Nothing secret is committed.
 
 | Variable | Meaning |
 |---|---|
-| `DB_URL` | JDBC URL, for example `jdbc:sqlserver://localhost:1433;databaseName=students;encrypt=true;trustServerCertificate=true` |
+| `DB_URL` | JDBC URL, for example `jdbc:sqlserver://localhost:1433;databaseName=students;encrypt=true;trustServerCertificate=true`. `trustServerCertificate=true` switches off TLS certificate checks: use it for a local dev server only, and use `trustServerCertificate=false` with a trusted certificate in every shared environment |
 | `DB_USERNAME` | Database user (read/write on the `students` table only, never an admin account) |
 | `DB_PASSWORD` | Database password |
+| `DB_MIGRATION_USERNAME` | Database user Flyway uses at startup to create and change tables (needs DDL rights; the app itself never uses it) |
+| `DB_MIGRATION_PASSWORD` | Password of the migration user |
 | `APP_CORS_ALLOWED_ORIGINS` | Comma-separated browser origins allowed to call the API (the `local` profile sets `http://localhost:4200`) |
 
 For local work copy `.env.example` to `.env` and fill it in. The `local` profile reads `.env` from this folder. `.env` is git-ignored.

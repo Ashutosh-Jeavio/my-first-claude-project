@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -41,6 +43,12 @@ public class ProbeController {
   public String otherIntegrity() {
     throw new DataIntegrityViolationException(
         "could not execute statement", new IllegalStateException("some other constraint"));
+  }
+
+  @GetMapping("/probe/framework-5xx")
+  public String frameworkServerError() {
+    throw new ErrorResponseException(
+        HttpStatus.SERVICE_UNAVAILABLE, new IllegalStateException("probe outage"));
   }
 
   @GetMapping("/probe/boom")

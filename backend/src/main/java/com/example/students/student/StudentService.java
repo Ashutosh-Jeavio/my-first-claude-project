@@ -8,7 +8,6 @@ import com.example.students.student.StudentDto.StudentResponse;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -29,7 +28,7 @@ public class StudentService {
 
   @Transactional
   public StudentResponse create(CreateStudentRequest request) {
-    String email = request.email().toLowerCase(Locale.ROOT);
+    String email = request.email();
     requireDateOfBirthBeforeToday(request.dateOfBirth());
     if (repository.existsByEmail(email)) {
       throw emailTaken();

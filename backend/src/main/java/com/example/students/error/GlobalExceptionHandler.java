@@ -71,7 +71,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       WebRequest request) {
     HttpStatus status = HttpStatus.valueOf(statusCode.value());
     String message = status.is5xxServerError() ? INTERNAL_MESSAGE : status.getReasonPhrase();
-    return respond(status, codeFor(status), message, List.of(), headers);
+    return respond(
+        status,
+        codeFor(status),
+        message,
+        List.of(),
+        headers,
+        status.is5xxServerError() ? ex : null);
   }
 
   @ExceptionHandler(AppError.class)

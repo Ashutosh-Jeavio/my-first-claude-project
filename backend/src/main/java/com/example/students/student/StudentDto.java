@@ -7,13 +7,17 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Locale;
 
 /** Request and response shapes of the student API. */
 public final class StudentDto {
 
   private StudentDto() {}
 
-  /** Text fields are trimmed on construction so validation and storage see the same value. */
+  /**
+   * Text fields are trimmed (and the email lowercased) on construction so validation and storage
+   * see the same value.
+   */
   public record CreateStudentRequest(
       @NotBlank(message = "First name is required")
           @Size(max = 100, message = "First name must be 1 to 100 characters")
@@ -40,7 +44,7 @@ public final class StudentDto {
     public CreateStudentRequest {
       firstName = trim(firstName);
       lastName = trim(lastName);
-      email = trim(email);
+      email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
       phoneNumber = trim(phoneNumber);
     }
 

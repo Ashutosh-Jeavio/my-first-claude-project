@@ -1,5 +1,6 @@
 package com.example.students.error;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,10 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.example.students.config.JacksonConfig;
 import com.example.students.web.RequestIdFilter;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -123,6 +129,34 @@ class GlobalExceptionHandlerTest {
         .andExpect(content().string(not(containsString("secret internal detail"))))
         .andExpect(content().string(not(containsString("IllegalStateException"))))
         .andExpect(content().string(not(containsString("at com.example"))));
+  }
+
+  @Test
+  void oversizedTextValueIsRejectedWhileParsingWith400() throws Exception {
+    assertEnvelope(
+            postJson("{\"name\":\"" + "a".repeat(5_000) + "\",\"when\":\"2026-01-01\"}"),
+            400,
+            "VALIDATION_ERROR")
+        .andExpect(jsonPath("$.error.details[0].field").value("name"));
+  }
+
+  @Test
+  void frameworkRaised5xxIsLoggedWithItsCause() throws Exception {
+    Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      assertEnvelope(mockMvc.perform(get("/probe/framework-5xx")), 503, "INTERNAL_ERROR");
+    } finally {
+      logger.detachAppender(appender);
+    }
+    assertThat(appender.list)
+        .anyMatch(event ->
+            event.getLevel() == Level.ERROR
+                && event.getThrowableProxy() != null
+                && event.getThrowableProxy().getCause() != null
+                && event.getThrowableProxy().getCause().getMessage().contains("probe outage"));
   }
 
   @Test
