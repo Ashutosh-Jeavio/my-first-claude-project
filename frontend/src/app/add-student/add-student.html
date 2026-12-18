@@ -1,0 +1,49 @@
+<main>
+  <h1 class="h3 mb-4">Add Student</h1>
+
+  <div aria-live="polite" aria-atomic="true">
+    @if (successMessage(); as message) {
+      <div class="alert alert-success">{{ message }}</div>
+    }
+    @if (generalError(); as message) {
+      <div class="alert alert-danger">{{ message }}</div>
+    }
+  </div>
+
+  <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+    @for (field of fields; track field.name) {
+      <div class="mb-3">
+        <label class="form-label" [for]="field.name">{{ field.label }}</label>
+        @if (field.type === 'select') {
+          <select
+            class="form-select"
+            [class.is-invalid]="errorFor(field.name)"
+            [id]="field.name"
+            [formControlName]="field.name"
+            [attr.aria-invalid]="errorFor(field.name) ? 'true' : null"
+            [attr.aria-describedby]="errorFor(field.name) ? field.name + '-error' : null"
+          >
+            <option value="" disabled>Select {{ field.label.toLowerCase() }}</option>
+            @for (option of field.options; track option.code) {
+              <option [value]="option.code">{{ option.label }}</option>
+            }
+          </select>
+        } @else {
+          <input
+            class="form-control"
+            [class.is-invalid]="errorFor(field.name)"
+            [id]="field.name"
+            [type]="field.type"
+            [formControlName]="field.name"
+            [attr.aria-invalid]="errorFor(field.name) ? 'true' : null"
+            [attr.aria-describedby]="errorFor(field.name) ? field.name + '-error' : null"
+          />
+        }
+        @if (errorFor(field.name); as message) {
+          <div class="invalid-feedback" [id]="field.name + '-error'">{{ message }}</div>
+        }
+      </div>
+    }
+    <button type="submit" class="btn btn-primary" [disabled]="isSaving()">Save</button>
+  </form>
+</main>
