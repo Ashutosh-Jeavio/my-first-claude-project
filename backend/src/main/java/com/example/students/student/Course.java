@@ -1,0 +1,9 @@
+package com.example.students.student;
+
+public enum Course {
+  COMPUTER_SCIENCE,
+  INFORMATION_TECHNOLOGY,
+  BUSINESS_ADMINISTRATION,
+  MECHANICAL_ENGINEERING,
+  ELECTRICAL_ENGINEERING
+}
