@@ -15,10 +15,15 @@ import org.junit.jupiter.api.Test;
 class ToolsJsonTest {
 
   private static final List<String> TOOL_NAMES =
-      List.of("check_pgvector", "get_embedding_model_info", "query_vectors");
+      List.of(
+          "check_pgvector",
+          "get_embedding_model_info",
+          "query_vectors",
+          "inspect_chunks",
+          "run_ingestion_test");
 
   @Test
-  void declaresTheThreeToolsWithExistingScripts() throws IOException {
+  void declaresTheToolsWithExistingScripts() throws IOException {
     Map<String, JsonNode> tools = new LinkedHashMap<>();
     new ObjectMapper()
         .readTree(Files.readString(Path.of(".claude/tools.json")))

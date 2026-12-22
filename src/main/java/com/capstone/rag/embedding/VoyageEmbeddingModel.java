@@ -22,6 +22,9 @@ import org.springframework.web.client.RestClientResponseException;
 /** Spring AI {@link EmbeddingModel} over Voyage AI's REST API. */
 public class VoyageEmbeddingModel implements EmbeddingModel {
 
+  private static final int TOO_MANY_REQUESTS = 429;
+  private static final int SERVER_ERROR = 500;
+
   private final RestClient restClient;
   private final String model;
   private final int dimensions;
@@ -84,11 +87,14 @@ public class VoyageEmbeddingModel implements EmbeddingModel {
       return response;
     } catch (RestClientResponseException failure) {
       // The cause is left out: its message quotes the response body.
+      int status = failure.getStatusCode().value();
       throw new VoyageEmbeddingException(
-          "Voyage request failed with HTTP status " + failure.getStatusCode().value());
+          "Voyage request failed with HTTP status " + status,
+          null,
+          status == TOO_MANY_REQUESTS || status >= SERVER_ERROR);
     } catch (ResourceAccessException failure) {
       Throwable cause = failure.getCause() instanceof IOException io ? io : null;
-      throw new VoyageEmbeddingException("Voyage could not be reached or timed out", cause);
+      throw new VoyageEmbeddingException("Voyage could not be reached or timed out", cause, true);
     } catch (RestClientException failure) {
       // The cause is left out: a parse error quotes the response body.
       throw new VoyageEmbeddingException("Voyage returned an unreadable response");

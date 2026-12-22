@@ -95,6 +95,26 @@ class ClaudeMdContentTest {
     assertThat(packageNotes("tools")).contains(".claude/tools.json");
   }
 
+  @Test
+  void mavenCommandsSeparateUnitAndIntegrationRuns() throws IOException {
+    assertThat(root()).contains("`./mvnw verify -P integration`", "unit tests");
+  }
+
+  @Test
+  void listsTheIngestionPackagesToolsAndSettings() throws IOException {
+    assertThat(root())
+        .contains(
+            "`ingestion`",
+            "`screening`",
+            "scripts/tools/inspect_chunks.sh",
+            "scripts/tools/run_ingestion_test.sh",
+            "rag.ingestion.connectors",
+            "rag.embedding.batch",
+            "SimpleVectorStore");
+    assertThat(packageNotes("ingestion")).contains("RAG-05");
+    assertThat(packageNotes("screening")).contains("RAG-06");
+  }
+
   private static String packageNotes(String name) throws IOException {
     String notes = Files.readString(PACKAGES.resolve(name).resolve("CLAUDE.md"));
     assertThat(notes.lines())

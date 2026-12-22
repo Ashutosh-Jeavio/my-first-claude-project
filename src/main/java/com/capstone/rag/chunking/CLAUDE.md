@@ -7,7 +7,7 @@ Splits documents into chunks and screens them for injection.
 `docs/components/02-chunking.md`
 
 ## Allowed dependencies
-`documentloader` types, `config.RagProperties`, `JTokkitTokenCountEstimator`.
+`documentloader` types, `screening`, `config.RagProperties`, JTokkit.
 
 ## Forbidden
 `embedding`, `vectorstore`, `ChatModel`.

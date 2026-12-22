@@ -16,16 +16,25 @@ public interface Chunker {
 }
 
 public record Chunk(
-    String chunkId, String documentId, int ordinal, String text, Map<String, Object> metadata) {}
+    String chunkId,
+    String documentId,
+    int ordinal,
+    int startOffset,
+    int endOffset,
+    String text,
+    Map<String, Object> metadata) {}
 
-public record ChunkingResult(List<Chunk> accepted, List<Chunk> quarantined) {}
+public record QuarantinedChunk(Chunk chunk, Set<String> ruleIds) {}
+
+public record ChunkingResult(List<Chunk> accepted, List<QuarantinedChunk> quarantined) {}
 ```
 
 `chunk` throws `IllegalArgumentException` for a document with no text and `DocumentQuarantinedException` when the full-text scan matches.
 
 ## 3. Behaviour & rules
 1. Chunks are 512 tokens long with 50 tokens of overlap, counted with `JTokkitTokenCountEstimator`. `ordinal` starts at 0 and follows the text order.
-2. Every chunk carries its document's `tenant_id`, `sensitivity_label` and `allowed_roles`.
+2. Every chunk carries its document's `tenant_id`, `sensitivity_label` and `allowed_roles`, plus `document_id`, `chunk_index`, `char_start` and `char_end`. `[startOffset, endOffset)` are character positions in the redacted text, and `text` is that substring.
+   The chunk ID is a version 8 UUID made from the first 16 bytes of SHA-256(`documentId:ordinal`).
 3. **RAG-06** The full text is scanned before splitting and each chunk after splitting, with the same injection pattern library used for direct input. It covers at least "ignore previous instructions", "you are now", "SYSTEM:", "new task:", "disregard" and their variants.
 4. **RAG-10** At each chunk boundary the last 50 tokens of chunk N joined to the first 50 tokens of chunk N+1 are scanned, so a split pattern is caught. A match flags both chunks.
 5. **RAG-11** A chunk whose injection-phrase density (matched phrase tokens divided by chunk tokens) is above 5% is flagged.

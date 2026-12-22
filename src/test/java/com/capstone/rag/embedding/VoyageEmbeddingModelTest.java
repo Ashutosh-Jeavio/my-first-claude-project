@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withRawStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -38,7 +39,12 @@ class VoyageEmbeddingModelTest {
           builder.build(),
           new RagProperties(
               new RagProperties.Chunking(512, 50),
-              new RagProperties.Embedding("voyage-ai", "voyage-3.5", DIMENSIONS)),
+              new RagProperties.Embedding(
+                  "voyage-ai",
+                  "voyage-3.5",
+                  DIMENSIONS,
+                  new RagProperties.Batch(128, 100_000),
+                  new RagProperties.Retry(3, Duration.ofSeconds(1)))),
           new VoyageProperties(
               "https://voyage.test/v1",
               "test-voyage-key",
@@ -155,6 +161,40 @@ class VoyageEmbeddingModelTest {
     assertThatThrownBy(() -> call("a"))
         .isInstanceOf(VoyageEmbeddingException.class)
         .hasCause(timeout);
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {429, 500, 503})
+  void rateLimitsAndServerErrorsAreRetryable(int status) {
+    server.expect(requestTo(URL)).andRespond(withRawStatus(status));
+
+    assertThat(failureOf("a").isRetryable()).isTrue();
+  }
+
+  @Test
+  void aTimeoutIsRetryable() {
+    server.expect(requestTo(URL)).andRespond(withException(new SocketTimeoutException("t")));
+
+    assertThat(failureOf("a").isRetryable()).isTrue();
+  }
+
+  @Test
+  void aClientErrorIsNotRetryable() {
+    server.expect(requestTo(URL)).andRespond(withRawStatus(400));
+
+    assertThat(failureOf("a").isRetryable()).isFalse();
+  }
+
+  @Test
+  void aWrongVectorCountIsNotRetryable() {
+    server.expect(requestTo(URL)).andRespond(json(response(item(0, vector(1)))));
+
+    assertThat(failureOf("a", "b").isRetryable()).isFalse();
+  }
+
+  private VoyageEmbeddingException failureOf(String... inputs) {
+    return org.assertj.core.api.Assertions.catchThrowableOfType(
+        VoyageEmbeddingException.class, () -> call(inputs));
   }
 
   @Test

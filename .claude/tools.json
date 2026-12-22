@@ -14,6 +14,19 @@
       "input_schema": { "type": "object",
         "properties": { "query": { "type": "string", "minLength": 1 },
                         "topK": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 } },
-        "required": ["query"], "additionalProperties": false } }
+        "required": ["query"], "additionalProperties": false } },
+    { "name": "inspect_chunks",
+      "description": "Return the stored chunks of one document, in order, with their text and metadata.",
+      "command": "scripts/tools/inspect_chunks.sh",
+      "input_schema": { "type": "object",
+        "properties": { "documentId": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                        "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 } },
+        "required": ["documentId"], "additionalProperties": false } },
+    { "name": "run_ingestion_test",
+      "description": "Run one test class (unit or integration) and return its pass/fail result as JSON.",
+      "command": "scripts/tools/run_ingestion_test.sh",
+      "input_schema": { "type": "object",
+        "properties": { "testClass": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9_]*(Test|IT)$" } },
+        "required": ["testClass"], "additionalProperties": false } }
   ]
 }

@@ -19,7 +19,12 @@ class EmbeddingModelInfoToolDownTest {
             new JdbcTemplate(new DriverManagerDataSource("jdbc:postgresql://localhost:1/none")),
             new RagProperties(
                 new RagProperties.Chunking(512, 50),
-                new RagProperties.Embedding("voyage-ai", "voyage-3.5", 1024)),
+                new RagProperties.Embedding(
+                    "voyage-ai",
+                    "voyage-3.5",
+                    1024,
+                    new RagProperties.Batch(128, 100_000),
+                    new RagProperties.Retry(3, Duration.ofSeconds(1)))),
             new VoyageProperties(
                 "https://voyage.test/v1",
                 "test-voyage-key",

@@ -7,7 +7,7 @@ Turns text into vectors through Voyage AI.
 `docs/components/03-embedding.md`
 
 ## Allowed dependencies
-Spring AI `EmbeddingModel`, `config`.
+Spring AI `EmbeddingModel`, `chunking` types, `config`.
 
 ## Forbidden
 `ChatModel`, vector store access, raw HTTP outside `VoyageEmbeddingModel`.
