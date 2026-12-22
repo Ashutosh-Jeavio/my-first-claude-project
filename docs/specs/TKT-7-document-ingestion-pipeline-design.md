@@ -139,8 +139,8 @@ Package dependencies (each package's `CLAUDE.md` is updated to match):
 - `documentloader` → `screening`, `config`, Tika, PDFBox, POI, jsoup.
 - `chunking` → `documentloader` types, `screening`, `config`, JTokkit.
 - `embedding` → `chunking` types, Spring AI `EmbeddingModel`, `config`.
-- `vectorstore` → `embedding` and `chunking` types, Spring AI `PgVectorStore`, `JdbcTemplate`.
-- `screening` → `config` and `libphonenumber`. It never imports another component package.
+- `vectorstore` → `embedding` and `chunking` types, `config`, Spring AI `PgVectorStore`, `JdbcTemplate`.
+- `screening` → `config`, `libphonenumber`, jsoup, PDFBox, POI and JTokkit. It never imports another component package.
 
 ## Components
 
@@ -175,7 +175,7 @@ Package dependencies (each package's `CLAUDE.md` is updated to match):
   - `[REDACTED:AADHAAR]` (12 digits, first digit 2–9, optional 4-4-4 spaces or hyphens, Verhoeff-checked);
   - `[REDACTED:PAN]` (`[A-Z]{5}[0-9]{4}[A-Z]`);
   - `[REDACTED:PASSPORT]` (Indian format: a letter, then 7 digits);
-  - `[REDACTED:SECRET]`: `sk-`, `ghp_`, `AKIA`, `Bearer ` tokens, JWTs, PEM private-key blocks, connection strings with credentials, and values of more than 4 bits/char entropy over 20+ characters in `key=value` or `key: value` patterns.
+  - `[REDACTED:SECRET]`: `sk-`, `ghp_`, `AKIA`, `Bearer ` tokens, JWTs, PEM private-key blocks, connection strings with credentials, and values of more than 4 bits/char entropy over 20+ characters in `key=value` or `key: value` patterns. Also card security codes: 3 or 4 digits labelled CVV, CVV2, CVC or "security code".
 - **`DocumentQuarantinedException`**: lives here because both the loader and the chunker throw it. It carries rule IDs and a reason code, never text.
 
 ### documentloader
@@ -247,6 +247,7 @@ Package dependencies (each package's `CLAUDE.md` is updated to match):
   | `VoyageEmbeddingException` | `failed` (`EMBEDDING_FAILED`) | Audit only. Old chunks are kept. |
   | `MissingMetadataException` | `failed` (`MISSING_ACCESS_METADATA`) | Audit only. Old chunks are kept. |
   | `DataAccessException` while writing | `failed` (`STORE_FAILED`) | The transaction rolls back. Audit row in its own transaction. |
+  | Any other unexpected `RuntimeException` | `failed` (`INTERNAL_ERROR`) | Audit only. Old chunks are kept. |
   | Success | `accepted` | `DocumentWriter.replaceDocument`: deletes old chunks, saves the accepted ones, and replaces the quarantine rows with one `chunk`-scope row per quarantined chunk. Then the audit row. |
 - **`DocumentWriter`**: a separate bean, so `@Transactional` applies. `replaceDocument(...)` and `quarantineDocument(...)` each run in one transaction (AC6). They use the `JdbcTemplate` that joins the JPA transaction.
 - **`IngestionAuditLog.record(...)`** (`Propagation.REQUIRES_NEW`) writes exactly one row per attempt (RAG-05).
@@ -331,7 +332,7 @@ public enum Decision { ACCEPTED, REJECTED, QUARANTINED, FAILED }
 ```
 `documentId` in an outcome is computed even for a rejected source (D13). When the connector is unknown, or the path falls outside its root, it is the SHA-256 of the given connector ID + `\n` + the URI's normalised path, so every audit row has one.
 
-**Reason codes:** `CONNECTOR_NOT_ALLOWED`, `OUTSIDE_CONNECTOR_ROOT`, `FILE_NOT_FOUND`, `FILE_TOO_LARGE`, `CHECKSUM_MISMATCH`, `UNSUPPORTED_TYPE`, `TYPE_MISMATCH`, `EXTRACTION_FAILED`, `EMPTY_TEXT`, `HIDDEN_TEXT`, `INJECTION_IN_METADATA`, `INJECTION_IN_TEXT`, `MISSING_ACCESS_METADATA`, `EMBEDDING_FAILED`, `STORE_FAILED`.
+**Reason codes:** `CONNECTOR_NOT_ALLOWED`, `OUTSIDE_CONNECTOR_ROOT`, `FILE_NOT_FOUND`, `FILE_TOO_LARGE`, `CHECKSUM_MISMATCH`, `UNSUPPORTED_TYPE`, `TYPE_MISMATCH`, `EXTRACTION_FAILED`, `EMPTY_TEXT`, `HIDDEN_TEXT`, `INJECTION_IN_METADATA`, `INJECTION_IN_TEXT`, `MISSING_ACCESS_METADATA`, `EMBEDDING_FAILED`, `STORE_FAILED`, `INTERNAL_ERROR`.
 
 **Configuration** (`application.yml` defaults):
 ```yaml
@@ -475,3 +476,9 @@ No test calls Voyage: the ITs use `FakeEmbeddingConfig` and the unit tests use `
 - A java-review.md skill (D2).
 - Evaluation.
 - Filling in the specs' Cross-review blocks.
+
+## Amendments
+
+- 2026-12-22 — Architecture: `screening` also depends on jsoup, PDFBox, POI and JTokkit; `vectorstore` also on `config` (planning)
+- 2026-12-22 — Components (ingestion) and Interfaces: an unexpected `RuntimeException` is `failed` with `INTERNAL_ERROR` (planning)
+- 2026-12-22 — Components (screening): `[REDACTED:SECRET]` also covers labelled card security codes (planning)
