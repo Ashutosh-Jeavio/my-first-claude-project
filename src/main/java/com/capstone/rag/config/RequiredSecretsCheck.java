@@ -16,7 +16,12 @@ class RequiredSecretsCheck {
 
   private static final List<String> REQUIRED_VARIABLES =
       List.of(
-          "PGVECTOR_URL", "PGVECTOR_USER", "PGVECTOR_PASSWORD", "VOYAGE_API_KEY", "GEMINI_API_KEY");
+          "PGVECTOR_URL",
+          "PGVECTOR_USER",
+          "PGVECTOR_PASSWORD",
+          "VOYAGE_API_KEY",
+          "GEMINI_API_KEY",
+          "RAG_AUDIT_HMAC_KEY");
 
   // A post-processor runs before any bean is created, lazy initialization included.
   @Bean

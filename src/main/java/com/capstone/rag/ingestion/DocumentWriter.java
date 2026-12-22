@@ -1,9 +1,6 @@
 package com.capstone.rag.ingestion;
 
-import com.capstone.rag.chunking.QuarantinedChunk;
-import com.capstone.rag.embedding.EmbeddedChunk;
 import com.capstone.rag.vectorstore.ChunkStore;
-import java.util.List;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -17,20 +14,26 @@ class DocumentWriter {
   private final QuarantineRecords quarantine;
 
   private final JdbcTemplate jdbcTemplate;
+  private final SourceRecords sources;
 
-  DocumentWriter(ChunkStore store, QuarantineRecords quarantine, JdbcTemplate jdbcTemplate) {
+  DocumentWriter(
+      ChunkStore store,
+      QuarantineRecords quarantine,
+      SourceRecords sources,
+      JdbcTemplate jdbcTemplate) {
     this.jdbcTemplate = jdbcTemplate;
+    this.sources = sources;
     this.store = store;
     this.quarantine = quarantine;
   }
 
   @Transactional
-  public void replaceDocument(
-      SourceDocument source, List<EmbeddedChunk> chunks, List<QuarantinedChunk> quarantined) {
+  public void replaceDocument(SourceDocument source, Replacement replacement) {
     lock(source.documentId());
     store.deleteByDocument(source.documentId());
-    store.save(chunks);
-    quarantine.replaceWithChunks(source, quarantined);
+    store.save(replacement.chunks());
+    sources.upsert(replacement.record());
+    quarantine.replaceWithChunks(source, replacement.quarantined());
   }
 
   /** A quarantined document keeps no searchable chunks, old ones included. */
@@ -38,6 +41,7 @@ class DocumentWriter {
   public void quarantineDocument(SourceDocument source, Set<String> ruleIds) {
     lock(source.documentId());
     store.deleteByDocument(source.documentId());
+    sources.delete(source.documentId());
     quarantine.replaceWithDocument(source, ruleIds);
   }
 

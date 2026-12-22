@@ -7,7 +7,7 @@ Screens a question and embeds it.
 `docs/components/05-query-embedding.md`
 
 ## Allowed dependencies
-`EmbeddingModel` with the `query` input type.
+`screening`, `config`, `EmbeddingModel` with the Voyage `query` options.
 
 ## Forbidden
 `vectorstore`, `ChatModel`.

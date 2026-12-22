@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.entry;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.capstone.rag.config.ScreeningProperties;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -134,5 +135,33 @@ class SensitiveDataRedactorTest {
       })
   void lookAlikesStay(String text) {
     assertThat(redactor.redact(text).text()).isEqualTo(text);
+  }
+
+  @Test
+  void offsetsFollowTheirTextThroughReplacements() {
+    String text = "Mail jane.doe@example.com now\nSECOND page";
+    OffsetRedaction redaction = redactor.redact(text, List.of(0, text.indexOf("SECOND")));
+    assertThat(redaction.result().text().substring(redaction.offsets().get(1)))
+        .isEqualTo("SECOND page");
+  }
+
+  @Test
+  void offsetsFollowCardAndPhoneReplacements() {
+    String text = "Card 4111 1111 1111 1111 call +91 81234 56789\nSECOND page";
+    OffsetRedaction redaction = redactor.redact(text, List.of(0, text.indexOf("SECOND")));
+    assertThat(redaction.result().text().substring(redaction.offsets().get(1)))
+        .isEqualTo("SECOND page");
+  }
+
+  @Test
+  void offsetsInsideOneReplacedSpanStayStrictlyIncreasing() {
+    String block =
+        "-----BEGIN "
+            + "PRIVATE KEY-----\n"
+            + "testfake".repeat(20)
+            + "\n-----END "
+            + "PRIVATE KEY-----";
+    OffsetRedaction redaction = redactor.redact(block, List.of(0, 40, 80));
+    assertThat(redaction.offsets()).isSorted().doesNotHaveDuplicates().startsWith(0);
   }
 }

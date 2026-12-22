@@ -20,7 +20,8 @@ import org.springframework.context.annotation.Import;
       "PGVECTOR_USER=test",
       "PGVECTOR_PASSWORD=test",
       "VOYAGE_API_KEY=test-voyage-key",
-      "GEMINI_API_KEY=test-gemini-key"
+      "GEMINI_API_KEY=test-gemini-key",
+      "RAG_AUDIT_HMAC_KEY=test-audit-key-0123456789-0123456789"
     })
 @Import(PgVectorContainerConfig.class)
 @Tag("integration")

@@ -69,6 +69,7 @@ class IngestionPipelineIT {
     jdbc.update("delete from document_chunks");
     jdbc.update("delete from ingestion_audit_records");
     jdbc.update("delete from quarantined_items");
+    jdbc.update("delete from source_documents");
   }
 
   @Test
@@ -123,6 +124,53 @@ class IngestionPipelineIT {
     assertThat(outcome.decision()).isEqualTo(Decision.QUARANTINED);
     assertThat(contents()).isEmpty();
     assertThat(count("quarantined_items")).isEqualTo(1);
+  }
+
+  @Test
+  void reIngestionLeavesOneSourceRowWithTheNewHash() {
+    ingest(write("s.pdf", Documents.pdf("Old first page", "Old second page")));
+    String oldHash = hash();
+    ingest(write("s.pdf", Documents.pdf("New first page", "New second page")));
+    assertThat(count("source_documents")).isEqualTo(1);
+    assertThat(hash()).isNotEqualTo(oldHash);
+    assertThat(
+            jdbc.queryForObject(
+                "select display_name || ' ' || array_length(page_starts, 1) from source_documents",
+                String.class))
+        .isEqualTo("s.pdf 2");
+  }
+
+  @Test
+  void aFormatWithoutPagesStoresNoPageStarts() {
+    ingest(write("n.html", Documents.html("", "<p>Wording</p>")));
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from source_documents where page_starts is null", Integer.class))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void aQuarantinedReIngestRemovesTheSourceRow() {
+    ingest(write("q.html", Documents.html("", "<p>Old wording</p>")));
+    ingest(write("q.html", Documents.html("", "<p>New</p><!-- x -->")));
+    assertThat(count("source_documents")).isZero();
+  }
+
+  @Test
+  void aStoreFailureKeepsTheOldSourceRow() {
+    DocumentSource source = write("f.html", Documents.html("", "<p>Old wording</p>"));
+    ingest(source);
+    String oldHash = hash();
+    doThrow(new org.springframework.dao.DataAccessResourceFailureException("test"))
+        .when(store)
+        .save(any());
+    write("f.html", Documents.html("", "<p>New wording</p>"));
+    ingest(source);
+    assertThat(hash()).isEqualTo(oldHash);
+  }
+
+  private String hash() {
+    return jdbc.queryForObject("select document_hash from source_documents", String.class);
   }
 
   @Test

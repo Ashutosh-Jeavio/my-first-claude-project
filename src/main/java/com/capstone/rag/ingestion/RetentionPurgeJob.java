@@ -28,5 +28,6 @@ class RetentionPurgeJob {
     Timestamp cutoff = Timestamp.from(Instant.now().minus(properties.retention().period()));
     jdbcTemplate.update("delete from ingestion_audit_records where created_at < ?", cutoff);
     jdbcTemplate.update("delete from quarantined_items where created_at < ?", cutoff);
+    jdbcTemplate.update("delete from retrieval_audit_records where created_at < ?", cutoff);
   }
 }

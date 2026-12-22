@@ -1,6 +1,7 @@
 package com.capstone.rag.embedding;
 
 import com.capstone.rag.config.RagProperties;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.IOException;
 import java.util.List;
@@ -136,9 +137,12 @@ public class VoyageEmbeddingModel implements EmbeddingModel {
       @JsonProperty("input_type") String inputType,
       @JsonProperty("output_dimension") int outputDimension) {}
 
+  @JsonIgnoreProperties(ignoreUnknown = true)
   private record VoyageResponse(List<VoyageEmbedding> data, VoyageUsage usage) {}
 
+  @JsonIgnoreProperties(ignoreUnknown = true)
   private record VoyageEmbedding(float[] embedding, int index) {}
 
+  @JsonIgnoreProperties(ignoreUnknown = true)
   private record VoyageUsage(@JsonProperty("total_tokens") int totalTokens) {}
 }

@@ -115,6 +115,26 @@ class ClaudeMdContentTest {
     assertThat(packageNotes("screening")).contains("RAG-06");
   }
 
+  @Test
+  void listsTheQueryPackagesSettingsAndCommands() throws IOException {
+    assertThat(root())
+        .contains(
+            "`query`",
+            "`security`",
+            "`web`",
+            "`evaluation`",
+            "RAG_AUDIT_HMAC_KEY",
+            "rag.retrieval.top-k",
+            "rag.generation.timeout",
+            "POST /api/query",
+            "scripts/new_api_key.sh",
+            "scripts/eval/run_query_eval.sh",
+            "re-ingest");
+    for (String name : List.of("query", "security", "web", "evaluation")) {
+      assertThat(packageNotes(name)).isNotBlank();
+    }
+  }
+
   private static String packageNotes(String name) throws IOException {
     String notes = Files.readString(PACKAGES.resolve(name).resolve("CLAUDE.md"));
     assertThat(notes.lines())

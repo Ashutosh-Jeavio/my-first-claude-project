@@ -18,6 +18,7 @@ class DocumentAttempt {
   private String documentHash;
   private Map<String, Integer> redactions = Map.of();
   private Map<String, Integer> rules = Map.of();
+  private LoadedDocument loaded;
 
   DocumentAttempt(DocumentSource source, String fallbackDocumentId) {
     this.connectorId = source.connectorId();
@@ -30,6 +31,7 @@ class DocumentAttempt {
   }
 
   void loaded(LoadedDocument document) {
+    loaded = document;
     documentHash = document.report().documentHash();
     redactions = document.report().redactions();
   }
@@ -58,6 +60,17 @@ class DocumentAttempt {
 
   SourceDocument source() {
     return new SourceDocument(documentId, connectorId, sourcePath, documentHash);
+  }
+
+  /** The source record of the loaded document. */
+  SourceRecord record() {
+    return new SourceRecord(
+        documentId,
+        connectorId,
+        loaded.displayName(),
+        loaded.report().contentType(),
+        loaded.pageStarts(),
+        documentHash);
   }
 
   AuditEntry entry(Decision decision, String reasonCode, int stored, int quarantined) {

@@ -18,7 +18,12 @@ public interface DocumentLoader {
 public record DocumentSource(String connectorId, URI uri, String checksum) {}
 
 public record LoadedDocument(
-    String documentId, String text, Map<String, Object> metadata, LoadReport report) {}
+    String documentId,
+    String text,
+    Map<String, Object> metadata,
+    LoadReport report,
+    String displayName,
+    List<Integer> pageStarts) {}
 
 public record LoadReport(
     String documentHash,
@@ -27,7 +32,7 @@ public record LoadReport(
     List<String> rulesChecked) {}
 ```
 
-`checksum` is null when the source provides none, otherwise `sha256:<64 lowercase hex>`. The document ID is the SHA-256 of the connector ID and the path relative to the connector root. `metadata` holds `connector_id`, `tenant_id`, `sensitivity_label` and `allowed_roles`. `DocumentLoaderService` is the implementation. `load` throws `SourceRejectedException` (source or checksum not accepted), `ExtractionFailedException` (no usable text) and `DocumentQuarantinedException` (hidden text or an injection pattern found).
+`checksum` is null when the source provides none, otherwise `sha256:<64 lowercase hex>`. The document ID is the SHA-256 of the connector ID and the path relative to the connector root. `metadata` holds `connector_id`, `tenant_id`, `sensitivity_label` and `allowed_roles`. `displayName` is the file name without folders, redacted; a strong injection match in it quarantines the document as `INJECTION_IN_METADATA`. `pageStarts` holds the offset in `text` where each PDF page or PPTX slide starts, and is empty for DOCX and HTML. The `ingestion` package stores both in `source_documents`. `DocumentLoaderService` is the implementation. `load` throws `SourceRejectedException` (source or checksum not accepted), `ExtractionFailedException` (no usable text) and `DocumentQuarantinedException` (hidden text or an injection pattern found).
 
 ## 3. Behaviour & rules
 1. **RAG-01** Only connectors on an explicit allowlist are ingested. Every source, internal ones included, is untrusted until listed. Externally supplied embeddings or vector stores are checked (source, checksum) and their content scanned before use.

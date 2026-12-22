@@ -2,6 +2,7 @@ package com.capstone.rag.documentloader;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -16,6 +17,7 @@ import org.apache.tika.sax.BodyContentHandler;
 import org.springframework.ai.reader.ExtractedTextFormatter;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.core.io.ByteArrayResource;
+import org.xml.sax.ContentHandler;
 import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
@@ -56,6 +58,29 @@ class TikaExtraction {
 
   /** Throws once the text passes {@code maxChars}: a small file can expand enormously. */
   String text(byte[] content, String extension, int maxChars) {
+    return read(content, extension, new BodyContentHandler(maxChars));
+  }
+
+  /**
+   * The text of each page or slide, which Tika marks as a {@code div} of {@code pageClass}.
+   * Anything before the first one belongs to the first page.
+   */
+  List<String> pages(byte[] content, String extension, int maxChars, String pageClass) {
+    String output =
+        read(
+            content,
+            extension,
+            new PageMarkingHandler(new BodyContentHandler(maxChars), pageClass));
+    List<String> parts = Arrays.asList(output.split(String.valueOf(PageMarkingHandler.MARKER), -1));
+    if (parts.size() == 1) {
+      return parts;
+    }
+    List<String> pages = new ArrayList<>(parts.subList(1, parts.size()));
+    pages.set(0, parts.get(0) + pages.get(0));
+    return pages;
+  }
+
+  private static String read(byte[] content, String extension, ContentHandler handler) {
     ByteArrayResource resource =
         new ByteArrayResource(content) {
           // The reader needs a name to label the source, and fails without one.
@@ -65,8 +90,7 @@ class TikaExtraction {
           }
         };
     TikaDocumentReader reader =
-        new TikaDocumentReader(
-            resource, new BodyContentHandler(maxChars), ExtractedTextFormatter.defaults());
+        new TikaDocumentReader(resource, handler, ExtractedTextFormatter.defaults());
     return reader.get().get(0).getText();
   }
 

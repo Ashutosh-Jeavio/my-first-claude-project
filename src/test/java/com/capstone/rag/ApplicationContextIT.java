@@ -90,6 +90,12 @@ class ApplicationContextIT {
     assertThat(context.getBeanProvider(ChatModel.class).getIfAvailable()).isNotNull();
   }
 
+  // Ours replaces the auto-configured client, so the timeout applies.
+  @Test
+  void thereIsOneGeminiClient() {
+    assertThat(context.getBeansOfType(com.google.genai.Client.class)).hasSize(1);
+  }
+
   @Test
   void chatClientCanBeBuiltWithoutTheExcludedMcpLibrary() {
     assertThat(context.getBean(ChatClient.Builder.class).build()).isNotNull();

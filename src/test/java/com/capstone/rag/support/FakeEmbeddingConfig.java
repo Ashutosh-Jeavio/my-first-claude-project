@@ -3,6 +3,7 @@ package com.capstone.rag.support;
 import com.capstone.rag.embedding.VoyageEmbeddingException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.AbstractEmbeddingModel;
@@ -30,6 +31,7 @@ public class FakeEmbeddingConfig {
 
     private final List<EmbeddingOptions> recordedOptions = new ArrayList<>();
     private boolean failing;
+    private Function<String, float[]> vectors = FakeEmbeddingModel::vector;
 
     @Override
     public EmbeddingResponse call(EmbeddingRequest request) {
@@ -40,7 +42,7 @@ public class FakeEmbeddingConfig {
       List<String> texts = request.getInstructions();
       return new EmbeddingResponse(
           IntStream.range(0, texts.size())
-              .mapToObj(index -> new Embedding(vector(texts.get(index)), index))
+              .mapToObj(index -> new Embedding(vectors.apply(texts.get(index)), index))
               .toList());
     }
 
@@ -62,9 +64,14 @@ public class FakeEmbeddingConfig {
       failing = value;
     }
 
+    public void vectorsBy(Function<String, float[]> byText) {
+      vectors = byText;
+    }
+
     public void reset() {
       recordedOptions.clear();
       failing = false;
+      vectors = FakeEmbeddingModel::vector;
     }
 
     private static float[] vector(String text) {

@@ -41,6 +41,7 @@ class ComponentSpecFormatTest {
             "RAG-08",
             "DATA-13",
             "LoadReport",
+            "pageStarts",
             "rag.ingestion.connectors",
             "25MB"),
         spec(
@@ -73,7 +74,8 @@ class ComponentSpecFormatTest {
             "DATA-03",
             "DATA-08",
             "ingestion_audit_records",
-            "quarantined_items"),
+            "quarantined_items",
+            "similarityThreshold"),
         spec(
             "05-query-embedding.md",
             "QueryEmbedder",
@@ -94,7 +96,9 @@ class ComponentSpecFormatTest {
             "RAG-23",
             "RAG-24",
             "90 days",
-            "DATA-03"),
+            "DATA-03",
+            "RetrievalResult",
+            "source_documents"),
         spec(
             "07-context-builder.md",
             "RAG-16",
@@ -105,7 +109,8 @@ class ComponentSpecFormatTest {
             "8,000",
             "PI-02",
             "low",
-            "medium"),
+            "medium",
+            "ContextEntry"),
         spec(
             "08-generation.md",
             "Gemini 2.5 Flash",
@@ -120,6 +125,8 @@ class ComponentSpecFormatTest {
             "50,000",
             "DATA-11",
             "DATA-33",
+            "timeout",
+            "thinking-budget",
             "Never call the Gemini API directly - always go through Spring AI abstraction."));
   }
 

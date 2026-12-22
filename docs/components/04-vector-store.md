@@ -20,14 +20,19 @@ public interface ChunkStore {
 }
 
 public record RetrievalQuery(
-    float[] vector, int topK, String tenantId, String maxSensitivity, Set<String> roles) {}
+    float[] vector,
+    int topK,
+    double similarityThreshold,
+    String tenantId,
+    Set<SensitivityLabel> allowedLabels,
+    Set<String> roles) {}
 
 public record StoredChunk(Chunk chunk, double score) {}
 ```
 
-`save` and `deleteByDocument` are implemented by `VectorStoreService`. `search`, `RetrievalQuery`, `StoredChunk` and acceptance criterion 4 arrive with the Retrieval ticket.
+`VectorStoreService` implements all three. `search` returns chunks scoring at or above `similarityThreshold` (cosine similarity) among those that pass the filters.
 
-`save` hands `PgVectorStore` the vectors already computed through `PrecomputedEmbeddingModel`, a local lookup that never calls Voyage.
+`save` hands `PgVectorStore` the vectors already computed through `PrecomputedEmbeddingModel`, a local lookup that never calls Voyage. `search` does the same with the query vector.
 
 `save` throws `MissingMetadataException`; `search` throws `IllegalArgumentException` when a filter is missing. Database failures surface as Spring's `DataAccessException`.
 
@@ -40,6 +45,7 @@ public record StoredChunk(Chunk chunk, double score) {}
 6. **DATA-08** The table, its index and its backups are protected like the primary store: authenticated, least-privilege, never public.
 7. Spring AI upserts do not update `updated_at`; an implementation that needs it must set it itself.
 8. Flyway V2 adds an index on `metadata->>'document_id'` and two tables the `ingestion` package writes: `ingestion_audit_records` (one row per attempt) and `quarantined_items` (pointers to quarantined documents and chunks, never their text). Both are kept 90 days (DATA-03) and protected like `document_chunks` (DATA-08).
+9. Flyway V3 adds `source_documents` (one row per stored document: display name, content type, page starts, hash), written by `ingestion` in the same transaction as the chunks, and `retrieval_audit_records`, written by `query` and kept 90 days.
 
 ## 4. Configuration
 - `spring.datasource.*` from `PGVECTOR_URL`, `PGVECTOR_USER`, `PGVECTOR_PASSWORD`.
@@ -52,7 +58,7 @@ public record StoredChunk(Chunk chunk, double score) {}
 - Database unreachable or constraint violation: `DataAccessException`, left to the caller.
 - Never logged (DATA-33): content, metadata values, vectors, connection credentials.
 
-This component exposes no HTTP endpoint. SPRING-05 to SPRING-09 and the org error envelope apply when a later ticket adds endpoints.
+This component exposes no HTTP endpoint; `POST /api/query` reaches it through `query` and `retrieval`.
 
 ## 6. Dependencies & data flow
 - Upstream: Embedding (`save`), Retrieval (`search`), document deletion.

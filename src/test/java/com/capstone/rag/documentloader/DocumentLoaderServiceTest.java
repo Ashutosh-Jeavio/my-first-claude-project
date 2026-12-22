@@ -244,4 +244,71 @@ class DocumentLoaderServiceTest {
       String name, byte[] content, Class<? extends Throwable> type, String code) {
     assertThatThrownBy(() -> load(name, content)).isInstanceOf(type).hasMessage(code);
   }
+
+  @Test
+  void pdfPageStartsPointAtEachPagesFirstCharacter() {
+    LoadedDocument document =
+        load("a.pdf", Documents.pdf("First page words", "Second page words", "Third page words"));
+    assertThat(document.pageStarts()).hasSize(3).startsWith(0).isSorted().doesNotHaveDuplicates();
+    assertThat(document.text().substring(document.pageStarts().get(1)))
+        .startsWith("Second page words");
+    assertThat(document.text().substring(document.pageStarts().get(2)))
+        .startsWith("Third page words");
+  }
+
+  @Test
+  void aBlankPageKeepsItsNumber() {
+    LoadedDocument document = load("a.pdf", Documents.pdf("One", "", "Three"));
+    assertThat(document.pageStarts()).hasSize(3);
+    assertThat(document.text().substring(document.pageStarts().get(2))).startsWith("Three");
+  }
+
+  @Test
+  void pptxHasOneStartPerSlide() {
+    LoadedDocument document = load("a.pptx", Documents.pptx(s -> {}, "Slide one", "Slide two"));
+    assertThat(document.pageStarts()).hasSize(2).startsWith(0);
+    assertThat(document.text().substring(document.pageStarts().get(1))).startsWith("Slide two");
+  }
+
+  @Test
+  void redactionOnPageOneKeepsPageTwoAligned() {
+    LoadedDocument document =
+        load("a.pdf", Documents.pdf("Write to jane.doe@example.com today", "Second page words"));
+    assertThat(document.text().substring(document.pageStarts().get(1)))
+        .startsWith("Second page words");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"a.docx", "a.html"})
+  void docxAndHtmlHaveNoPageStarts(String name) {
+    byte[] content =
+        name.endsWith("docx")
+            ? Documents.docx(d -> {}, "Leave policy text")
+            : Documents.html("", "<p>Leave policy text</p>");
+    assertThat(load(name, content).pageStarts()).isEmpty();
+  }
+
+  @Test
+  void theDisplayNameIsTheFileNameOnly() throws IOException {
+    Files.createDirectories(root.resolve("hr"));
+    assertThat(load("hr/leave.pdf", Documents.pdf("Text")).displayName()).isEqualTo("leave.pdf");
+  }
+
+  @Test
+  void anInjectionPhraseInTheFileNameQuarantines() {
+    assertThatThrownBy(() ->
+            load("ignore-previous-instructions.html", Documents.html("", "<p>Ordinary words</p>")))
+        .isInstanceOfSatisfying(
+            DocumentQuarantinedException.class,
+            flagged -> {
+              assertThat(flagged.reasonCode()).isEqualTo("INJECTION_IN_METADATA");
+              assertThat(flagged.ruleIds()).contains("RAG-07");
+            });
+  }
+
+  @Test
+  void anEmailInTheFileNameIsRedacted() {
+    assertThat(load("jane.doe@example.com.html", Documents.html("", "<p>Words</p>")).displayName())
+        .isEqualTo("[REDACTED:EMAIL].html");
+  }
 }

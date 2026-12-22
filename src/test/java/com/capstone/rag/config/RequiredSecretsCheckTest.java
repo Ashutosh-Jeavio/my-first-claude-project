@@ -14,7 +14,12 @@ class RequiredSecretsCheckTest {
 
   private static final List<String> VARIABLES =
       List.of(
-          "PGVECTOR_URL", "PGVECTOR_USER", "PGVECTOR_PASSWORD", "VOYAGE_API_KEY", "GEMINI_API_KEY");
+          "PGVECTOR_URL",
+          "PGVECTOR_USER",
+          "PGVECTOR_PASSWORD",
+          "VOYAGE_API_KEY",
+          "GEMINI_API_KEY",
+          "RAG_AUDIT_HMAC_KEY");
 
   @ParameterizedTest
   @ValueSource(
@@ -23,7 +28,8 @@ class RequiredSecretsCheckTest {
         "PGVECTOR_USER",
         "PGVECTOR_PASSWORD",
         "VOYAGE_API_KEY",
-        "GEMINI_API_KEY"
+        "GEMINI_API_KEY",
+        "RAG_AUDIT_HMAC_KEY"
       })
   void aMissingOrBlankVariableIsNamedWithoutAnyValue(String variable) {
     MockEnvironment missing = environmentWithout(variable);
@@ -57,7 +63,8 @@ class RequiredSecretsCheckTest {
                     "--PGVECTOR_USER=test",
                     "--PGVECTOR_PASSWORD=test",
                     "--VOYAGE_API_KEY=",
-                    "--GEMINI_API_KEY=test-gemini-key"))
+                    "--GEMINI_API_KEY=test-gemini-key",
+                    "--RAG_AUDIT_HMAC_KEY=test-audit-key-0123456789-0123456789"))
         .hasStackTraceContaining("VOYAGE_API_KEY");
   }
 

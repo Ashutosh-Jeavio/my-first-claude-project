@@ -5,6 +5,12 @@ spring:
     url: ${PGVECTOR_URL}
     username: ${PGVECTOR_USER}
     password: ${PGVECTOR_PASSWORD}
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: false
   jpa:
     hibernate:
       ddl-auto: validate
@@ -16,6 +22,16 @@ spring:
         chat:
           options:
             model: gemini-2.5-flash
+            temperature: 0.1
+            max-output-tokens: 1024
+            thinking-budget: 0
+    # Spring AI's default is 10 attempts, too many for a request a caller is waiting on.
+    retry:
+      max-attempts: 3
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 4s
     vectorstore:
       pgvector:
         table-name: document_chunks
@@ -24,6 +40,16 @@ spring:
         dimensions: 1024
         distance-type: COSINE_DISTANCE
         index-type: HNSW
+
+server:
+  server-header: ""
+  error:
+    include-stacktrace: never
+
+logging:
+  structured:
+    format:
+      console: ecs
 
 rag:
   chunking:
@@ -52,3 +78,20 @@ rag:
       cron: "0 30 3 * * *"
   screening:
     phone-default-region: IN
+  retrieval:
+    top-k: 5
+    similarity-threshold: 0.75
+    rate-limit:
+      per-caller: 30
+      per-tenant: 300
+  generation:
+    max-context-tokens: 8000
+    fallback-answer: "I don't have enough information to answer this."
+    timeout: 30s
+  security:
+    callers: [] # e.g. - { id: support-bot, key-sha256: "${RAG_CALLER_SUPPORT_BOT_KEY_SHA256}", tenant-id: acme, clearance: internal, roles: [employee] }
+  audit:
+    hmac-key: ${RAG_AUDIT_HMAC_KEY}
+  web:
+    cors:
+      allowed-origins: []

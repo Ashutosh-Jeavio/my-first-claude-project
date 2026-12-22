@@ -18,6 +18,8 @@ flowchart LR
     DL -- binary file --> TIKA
     TIKA -- extracted text --> DL
     DL -- text and metadata --> CH
+    SD[(source_documents<br/>name and pages)]
+    DL -- name and pages --> SD
     CH -- accepted chunks --> EM
     CH -- flagged chunks --> Q
     EM -- chunks and vectors --> VS
@@ -31,13 +33,16 @@ flowchart LR
     QE -- query vector --> RT
     RT -- retrieved chunks --> CB
     CB -- context --> GN
+    AU[(retrieval_audit_records)]
+    GN -. hashes and IDs .-> AU
   end
 
   VOY[[Voyage AI API]]
   GEM[[Gemini API]]
 
   SRC -- files --> DL
-  USER -- question --> QE
+  USER -- "POST /api/query with API key" --> QE
+  SD -- name and page --> RT
   RT -- query vector and filters --> VS
   VS -- matching chunks --> RT
   GN -- answer --> USER
@@ -55,13 +60,18 @@ flowchart LR
 5. VectorStore saves each chunk, its metadata and its vector in `document_chunks`.
 
 ## Query flow
-
-1. QueryEmbedding screens the question and embeds it with input type `query`.
-2. Retrieval reads the VectorStore with the tenant, sensitivity and role filters inside the search
-   call.
-3. ContextBuilder rescans the retrieved chunks and builds a context within its token budget.
-4. Generation sends the question and context to Gemini 2.5 Flash through Spring AI.
-5. The validated answer goes back to the user.
+1. The caller sends `POST /api/query` with an API key, which gives their tenant, clearance and roles.
+2. QueryEmbedding screens the question and redacts personal data and secrets.
+3. Retrieval reads the VectorStore with the tenant, sensitivity and role filters inside the search
+   call. Before that it applies the rate limit and embeds the question with input type `query`; after
+   it, it re-checks each chunk against `source_documents` (display name and pages) and the
+   quarantine.
+4. ContextBuilder rescans the retrieved chunks and builds a numbered context within its token budget.
+5. Generation sends the question and context to Gemini 2.5 Flash through Spring AI and checks the
+   answer and its citations.
+6. With no usable chunk or no valid citation, the answer is the fixed fallback sentence.
+7. An audit record with keyed hashes and chunk IDs is written, and the answer goes back with its
+   sources.
 
 ## Components
 

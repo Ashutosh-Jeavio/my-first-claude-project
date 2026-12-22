@@ -7,7 +7,7 @@ Builds the screened, delimited context for the model.
 `docs/components/07-context-builder.md`
 
 ## Allowed dependencies
-`retrieval` types, `JTokkitTokenCountEstimator`.
+`retrieval` types, `screening`, `JTokkitTokenCountEstimator`.
 
 ## Forbidden
 `ChatModel`; interpolating chunks into instruction text.

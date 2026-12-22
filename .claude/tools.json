@@ -9,7 +9,7 @@
       "command": "scripts/tools/get_embedding_model_info.sh",
       "input_schema": { "type": "object", "properties": {}, "additionalProperties": false } },
     { "name": "query_vectors",
-      "description": "Embed a query through Spring AI and return the nearest chunks from document_chunks.",
+      "description": "Embed a query through Spring AI and return the nearest chunks from document_chunks, with document name, page and whether each score passes the similarity threshold. Unfiltered and read-only.",
       "command": "scripts/tools/query_vectors.sh",
       "input_schema": { "type": "object",
         "properties": { "query": { "type": "string", "minLength": 1 },
