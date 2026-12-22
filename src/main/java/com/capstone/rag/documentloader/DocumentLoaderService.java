@@ -120,7 +120,8 @@ public class DocumentLoaderService implements DocumentLoader {
   private String extract(Candidate candidate) {
     String raw;
     try {
-      raw = tika.text(candidate.content(), candidate.format().name().toLowerCase(Locale.ROOT));
+      String extension = candidate.format().name().toLowerCase(Locale.ROOT);
+      raw = tika.text(candidate.content(), extension, properties.maxExtractedChars());
     } catch (RuntimeException unreadable) {
       throw failed(ExtractionFailedException.Reason.EXTRACTION_FAILED, candidate.hash());
     }

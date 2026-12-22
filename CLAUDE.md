@@ -44,6 +44,7 @@ rag.embedding.retry.max-attempts: 3
 rag.embedding.retry.initial-backoff: 1s
 rag.ingestion.connectors: []
 rag.ingestion.max-file-size: 25MB
+rag.ingestion.max-extracted-chars: 5000000
 rag.ingestion.max-batch-size: 50
 rag.ingestion.retention.period: 90d
 rag.ingestion.retention.cron: "0 30 3 * * *"

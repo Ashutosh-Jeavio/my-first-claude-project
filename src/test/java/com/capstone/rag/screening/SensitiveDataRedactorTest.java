@@ -66,6 +66,40 @@ class SensitiveDataRedactorTest {
         .doesNotContain("1111-1111");
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "4111111111111111",
+        "4111-1111-1111-1111",
+        "3782 822463 10005",
+        "3056 930902 5904",
+        "6011 0000 0000 0000 001"
+      })
+  void everyCardShapedGroupingIsRedacted(String card) {
+    assertThat(redactor.redact("Card " + card + " end.").text())
+        .isEqualTo("Card [REDACTED:CREDIT_CARD] end.");
+  }
+
+  @Test
+  void anAadhaarNumberAfterAYearIsStillRedacted() {
+    assertThat(redactor.redact("In 2023 2341 2341 2346").text())
+        .isEqualTo("In 2023 [REDACTED:AADHAAR]");
+  }
+
+  // Splitting a path or URL into its parts must not let a token inside one through.
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Hook: https://hooks.example.com/services/q7Lm2Xv9Rt4Kp8Wd1Nz6Bh3Yc5Jf0Ga",
+        "Link: https://example.com/a?token=q7Lm2Xv9Rt4Kp8Wd1Nz6Bh3Yc5Jf0Ga&page=2",
+        "Key file: /etc/keys/q7Lm2Xv9Rt4Kp8Wd1Nz6Bh3Yc5Jf0Ga"
+      })
+  void aRandomTokenInsideAPathOrUrlIsStillRedacted(String text) {
+    assertThat(redactor.redact(text).text())
+        .contains("[REDACTED:SECRET]")
+        .doesNotContain("q7Lm2Xv9");
+  }
+
   // Long documents must neither overflow the stack nor take quadratic time.
   @ParameterizedTest
   @ValueSource(strings = {"12 ", "%41", "a.", "1-", "ab://", "eyJa-"})
@@ -91,7 +125,12 @@ class SensitiveDataRedactorTest {
         "Order 1234567890123 shipped.",
         "See section 4.5: overview.",
         "Error code 404 on page 1234.",
-        "Read https://docs.example.com/guides/getting-started-with-the-handbook"
+        "Read https://docs.example.com/guides/getting-started-with-the-handbook",
+        "Revenue by year: 2023 2024 2025 2026",
+        "Years 2019 2020 2021 2022 2023 2024",
+        "Source: https://docs.example.com/guide/install",
+        "Template: C:\\Users\\Public\\Documents\\handbook-v2.docx",
+        "Template: /srv/Shared/Documents/Handbook-V2.docx"
       })
   void lookAlikesStay(String text) {
     assertThat(redactor.redact(text).text()).isEqualTo(text);

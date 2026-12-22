@@ -44,6 +44,7 @@ rag:
       initial-backoff: 1s
   ingestion:
     max-file-size: 25MB
+    max-extracted-chars: 5000000
     max-batch-size: 50
     connectors: [] # e.g. - { id: handbook, root: /data/handbook, tenant-id: acme, sensitivity-label: internal, allowed-roles: [employee] }
     retention:

@@ -14,8 +14,13 @@ public final class TestConnectors {
   private TestConnectors() {}
 
   public static IngestionProperties properties(Path root) {
+    return properties(root, 5_000_000);
+  }
+
+  public static IngestionProperties properties(Path root, int maxExtractedChars) {
     return new IngestionProperties(
         DataSize.ofMegabytes(25),
+        maxExtractedChars,
         50,
         List.of(
             new IngestionProperties.Connector(

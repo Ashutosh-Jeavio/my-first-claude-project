@@ -42,6 +42,7 @@ class IngestionPropertiesTest {
         .run(context -> {
           IngestionProperties p = context.getBean(IngestionProperties.class);
           assertThat(p.maxFileSize()).isEqualTo(DataSize.ofMegabytes(25));
+          assertThat(p.maxExtractedChars()).isEqualTo(5_000_000);
           assertThat(p.maxBatchSize()).isEqualTo(50);
           assertThat(p.connectors()).isEmpty();
           assertThat(p.retention().period()).isEqualTo(Duration.ofDays(90));
@@ -82,6 +83,21 @@ class IngestionPropertiesTest {
           assertThat(context.getStartupFailure().getCause().getCause().getMessage())
               .doesNotContain("nope-dir");
         });
+  }
+
+  @Test
+  void theExtractedTextCapCanBeChangedButNotSwitchedOff() {
+    runner()
+        .withPropertyValues("rag.ingestion.max-extracted-chars=1000")
+        .run(context ->
+            assertThat(context.getBean(IngestionProperties.class).maxExtractedChars())
+                .isEqualTo(1000));
+    // -1 means "no limit" to the underlying text handler, so it must not get through.
+    for (String off : new String[] {"0", "-1"}) {
+      runner()
+          .withPropertyValues("rag.ingestion.max-extracted-chars=" + off)
+          .run(context -> assertThat(context).hasFailed());
+    }
   }
 
   @Test

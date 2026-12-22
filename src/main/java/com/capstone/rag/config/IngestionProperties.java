@@ -23,6 +23,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public record IngestionProperties(
     @DefaultValue("25MB") @NotNull DataSize maxFileSize,
+    @DefaultValue("5000000") @Min(1) int maxExtractedChars,
     @DefaultValue("50") @Min(1) int maxBatchSize,
     @DefaultValue List<@Valid Connector> connectors,
     @DefaultValue @Valid Retention retention) {

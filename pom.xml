@@ -35,6 +35,8 @@
     <jtokkit.version>1.1.0</jtokkit.version>
     <pdfbox.version>3.0.7</pdfbox.version>
     <poi.version>5.5.1</poi.version>
+    <!-- The version poi-ooxml resolves; imported directly by the DOCX hidden-text check. -->
+    <xmlbeans.version>5.3.0</xmlbeans.version>
     <libphonenumber.version>9.0.46</libphonenumber.version>
   </properties>
 
@@ -169,6 +171,11 @@
       <groupId>org.apache.poi</groupId>
       <artifactId>poi-ooxml</artifactId>
       <version>${poi.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.xmlbeans</groupId>
+      <artifactId>xmlbeans</artifactId>
+      <version>${xmlbeans.version}</version>
     </dependency>
     <dependency>
       <groupId>org.jsoup</groupId>

@@ -18,6 +18,14 @@ import org.springframework.stereotype.Component;
 public class SensitiveDataRedactor {
 
   private static final double SECRET_ENTROPY_BITS = 4.0;
+  private static final int MIN_SECRET_LENGTH = 20;
+  // A URL with a scheme, a drive letter, or a rooted or relative path. Only well-known top folders
+  // count as rooted, because a base64 secret can start with a slash too.
+  private static final Pattern PATH_OR_URL =
+      Pattern.compile(
+          "^([A-Za-z][A-Za-z0-9+.-]{0,30}://|[A-Za-z]:\\\\|\\\\\\\\|\\.{1,2}/|~/"
+              + "|/(etc|home|usr|var|opt|srv|tmp|mnt|data|root|Users|Volumes)/)");
+  private static final Pattern PATH_SEPARATORS = Pattern.compile("[/\\\\?&#=:@]");
 
   /** One pattern pass. {@code group} is the part replaced; {@code accepts} validates it. */
   private record Rule(EntityType type, Pattern pattern, int group, Predicate<String> accepts) {}
@@ -49,7 +57,10 @@ public class SensitiveDataRedactor {
               value -> true),
           new Rule(
               EntityType.SECRET,
-              Pattern.compile("([A-Za-z0-9_.-]{2,40}\\s*[=:]\\s*[\"']?)([^\\s\"',;]{20,})"),
+              Pattern.compile(
+                  "([A-Za-z0-9_.-]{2,40}\\s*[=:]\\s*[\"']?)([^\\s\"',;]{"
+                      + MIN_SECRET_LENGTH
+                      + ",})"),
               2,
               SensitiveDataRedactor::looksRandom),
           // The lookbehind and the possessive run keep a long run without an @ linear.
@@ -57,12 +68,19 @@ public class SensitiveDataRedactor {
               EntityType.EMAIL,
               "(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]++@[A-Za-z0-9.-]{1,253}\\.[A-Za-z]{2,}"));
 
+  // Four or more years in a row are a table heading, though three of them can pass the check
+  // digit. Three years on their own are still treated as a number.
+  private static final String YEAR = "(?:19|20)\\d\\d";
+  private static final String THREE_YEARS = "(?:" + YEAR + "[ -]){2}" + YEAR;
+  private static final String NOT_IN_A_ROW_OF_YEARS =
+      "(?!" + THREE_YEARS + "[ -]" + YEAR + "(?!\\d))(?!(?<=" + YEAR + "[ -])" + THREE_YEARS + ")";
+
   // These run after the card pass.
   private static final List<Rule> IDENTITY_RULES =
       List.of(
           checked(
               EntityType.AADHAAR,
-              "(?<![\\d-])[2-9]\\d{3}([ -]?)\\d{4}\\1\\d{4}(?![\\d-])",
+              "(?<![\\d-])" + NOT_IN_A_ROW_OF_YEARS + "[2-9]\\d{3}([ -]?)\\d{4}\\1\\d{4}(?![\\d-])",
               value -> ChecksumDigits.isVerhoeffValid(digitsOf(value))),
           rule(
               EntityType.SSN,
@@ -93,13 +111,18 @@ public class SensitiveDataRedactor {
     Matcher matcher = rule.pattern().matcher(text);
     StringBuilder out = new StringBuilder();
     int copied = 0;
-    while (matcher.find()) {
+    boolean found = matcher.find();
+    while (found) {
       if (!rule.accepts().test(matcher.group(rule.group()))) {
+        // A rejected Aadhaar candidate may hide a real one starting at its next group.
+        found =
+            rule.type() == EntityType.AADHAAR ? matcher.find(matcher.start() + 1) : matcher.find();
         continue;
       }
       out.append(text, copied, matcher.start(rule.group())).append(rule.type().marker());
       copied = matcher.end(rule.group());
       counts.merge(rule.type().name(), 1, Integer::sum);
+      found = matcher.find();
     }
     return out.append(text.substring(copied)).toString();
   }
@@ -128,8 +151,21 @@ public class SensitiveDataRedactor {
     return out.toString();
   }
 
+  // A URL or file path mixes enough characters to pass as random, so its parts are judged one
+  // by one: a token inside it is still caught.
   private static boolean looksRandom(String value) {
+    // What follows the colon of a bare URL.
     if (value.startsWith("//")) {
+      return false;
+    }
+    if (PATH_OR_URL.matcher(value).find()) {
+      return PATH_SEPARATORS.splitAsStream(value).anyMatch(SensitiveDataRedactor::isHighEntropy);
+    }
+    return isHighEntropy(value);
+  }
+
+  private static boolean isHighEntropy(String value) {
+    if (value.length() < MIN_SECRET_LENGTH) {
       return false;
     }
     double bits =

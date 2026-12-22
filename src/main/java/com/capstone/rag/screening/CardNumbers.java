@@ -2,6 +2,7 @@ package com.capstone.rag.screening;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
@@ -14,6 +15,11 @@ final class CardNumbers {
   private static final Pattern GROUP = Pattern.compile("\\d+");
   private static final int MIN_DIGITS = 13;
   private static final int MAX_DIGITS = 19;
+
+  // How printed card numbers are grouped. One unbroken run is accepted too.
+  private static final Set<List<Integer>> CARD_GROUPINGS =
+      Set.of(List.of(4, 4, 4, 4), List.of(4, 4, 4, 4, 3), List.of(4, 6, 5), List.of(4, 6, 4));
+  private static final Pattern YEAR = Pattern.compile("(19|20)\\d\\d");
 
   /** Character positions {@code [start, end)} of one card number. */
   record Span(int start, int end) {}
@@ -73,10 +79,22 @@ final class CardNumbers {
       if (digits.length() > MAX_DIGITS) {
         break;
       }
-      if (digits.length() >= MIN_DIGITS && ChecksumDigits.isLuhnValid(digits.toString())) {
+      if (digits.length() >= MIN_DIGITS
+          && isCardShaped(groups.subList(first, last + 1))
+          && ChecksumDigits.isLuhnValid(digits.toString())) {
         longest = last;
       }
     }
     return longest;
+  }
+
+  // A list of years passes the check digit now and then; no card network starts with 19 or 20.
+  private static boolean isCardShaped(List<MatchResult> groups) {
+    if (groups.size() == 1) {
+      return true;
+    }
+    List<Integer> lengths = groups.stream().map(group -> group.group().length()).toList();
+    return CARD_GROUPINGS.contains(lengths)
+        && !groups.stream().allMatch(group -> YEAR.matcher(group.group()).matches());
   }
 }

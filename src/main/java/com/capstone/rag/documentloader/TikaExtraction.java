@@ -12,6 +12,8 @@ import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.parser.AutoDetectParser;
 import org.apache.tika.parser.ParseContext;
+import org.apache.tika.sax.BodyContentHandler;
+import org.springframework.ai.reader.ExtractedTextFormatter;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.core.io.ByteArrayResource;
 import org.xml.sax.SAXException;
@@ -52,7 +54,8 @@ class TikaExtraction {
     }
   }
 
-  String text(byte[] content, String extension) {
+  /** Throws once the text passes {@code maxChars}: a small file can expand enormously. */
+  String text(byte[] content, String extension, int maxChars) {
     ByteArrayResource resource =
         new ByteArrayResource(content) {
           // The reader needs a name to label the source, and fails without one.
@@ -61,7 +64,10 @@ class TikaExtraction {
             return "document." + extension;
           }
         };
-    return new TikaDocumentReader(resource).get().get(0).getText();
+    TikaDocumentReader reader =
+        new TikaDocumentReader(
+            resource, new BodyContentHandler(maxChars), ExtractedTextFormatter.defaults());
+    return reader.get().get(0).getText();
   }
 
   List<String> metadata(byte[] content) throws IOException, TikaException, SAXException {

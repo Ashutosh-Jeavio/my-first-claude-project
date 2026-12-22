@@ -1,5 +1,6 @@
 package com.capstone.rag.ingestion;
 
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
@@ -10,6 +11,8 @@ import org.springframework.stereotype.Component;
 class OutcomeRecorder {
 
   private static final Logger LOG = LoggerFactory.getLogger(OutcomeRecorder.class);
+
+  private static final Pattern LINE_BREAKING = Pattern.compile("[\\p{Cc}\\u2028\\u2029]");
 
   private final IngestionAuditLog auditLog;
 
@@ -48,10 +51,15 @@ class OutcomeRecorder {
             "Document ingested: document={} connector={} decision={} reason={} stored={}"
                 + " quarantined={}",
             entry.documentId(),
-            entry.connectorId(),
+            singleLine(entry.connectorId()),
             entry.decision(),
             entry.reasonCode(),
             entry.storedChunks(),
             entry.quarantinedChunks());
+  }
+
+  // The connector ID comes from the caller: it must not start a new line or colour one (WEB-71).
+  private static String singleLine(String value) {
+    return LINE_BREAKING.matcher(String.valueOf(value)).replaceAll("_");
   }
 }

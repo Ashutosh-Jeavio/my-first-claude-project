@@ -42,7 +42,7 @@ public record LoadReport(
 
 ## 4. Configuration
 - `rag.ingestion.connectors[]`: `id`, `root`, `tenant-id`, `sensitivity-label` (`public` < `internal` < `confidential` < `restricted`), `allowed-roles`. Empty by default, so nothing is ingested. This is the allowlist.
-- `rag.ingestion.max-file-size` (25MB, checked before extraction), `rag.ingestion.max-batch-size` (50; a bigger batch is refused whole).
+- `rag.ingestion.max-file-size` (25MB, checked before extraction), `rag.ingestion.max-extracted-chars` (5000000; extraction stops there and the document is rejected as `EXTRACTION_FAILED`), `rag.ingestion.max-batch-size` (50; a bigger batch is refused whole).
 - `rag.ingestion.retention.period` (90d), `rag.ingestion.retention.cron`. `rag.screening.phone-default-region` (`IN`). Env vars: none.
 - Ingestion audit records are kept 90 days (DATA-03).
 

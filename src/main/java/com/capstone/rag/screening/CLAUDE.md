@@ -8,7 +8,8 @@ data and secrets.
 `docs/specs/TKT-7-document-ingestion-pipeline-design.md`
 
 ## Allowed dependencies
-`config`, libphonenumber, jsoup, PDFBox, POI, JTokkit.
+`config`, libphonenumber, jsoup, PDFBox, POI, XMLBeans,
+JTokkit.
 
 ## Forbidden
 Importing another component package; returning or logging matched text.
