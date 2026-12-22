@@ -25,6 +25,7 @@ class RetentionPurgeJobIT {
   void clean() {
     jdbc.update("delete from ingestion_audit_records");
     jdbc.update("delete from quarantined_items");
+    jdbc.update("delete from retrieval_audit_records");
   }
 
   @Test
@@ -43,6 +44,26 @@ class RetentionPurgeJobIT {
         .isEqualTo(1);
     assertThat(jdbc.queryForObject("select count(*) from quarantined_items", Integer.class))
         .isEqualTo(1);
+  }
+
+  @Test
+  void retrievalAuditRowsOlderThanNinetyDaysAreDeleted() {
+    insertRetrievalAudit("91 days");
+    insertRetrievalAudit("89 days");
+
+    purgeJob.purge();
+
+    assertThat(jdbc.queryForObject("select count(*) from retrieval_audit_records", Integer.class))
+        .isEqualTo(1);
+  }
+
+  private void insertRetrievalAudit(String age) {
+    jdbc.update(
+        "insert into retrieval_audit_records (id, request_id, query_hash, caller_hash,"
+            + " tenant_hash, filters, outcome, latency_ms, created_at) values (gen_random_uuid(),"
+            + " gen_random_uuid(), 'q', 'c', 't', '{}'::jsonb, 'answered', 1,"
+            + " now() - ?::interval)",
+        age);
   }
 
   private AuditEntry entry(Map<String, Object> scanResults) {

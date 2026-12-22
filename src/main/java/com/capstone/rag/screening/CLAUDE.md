@@ -1,8 +1,8 @@
 # screening
 
 ## Role
-Shared screening for ingestion: injection patterns, hidden-text detectors and redaction of personal
-data and secrets.
+Shared screening for ingestion and queries: injection patterns, hidden-text detectors, redaction of
+personal data and secrets, and `DelimiterEscaper` for prompt data.
 
 ## Spec
 `docs/specs/TKT-7-document-ingestion-pipeline-design.md`

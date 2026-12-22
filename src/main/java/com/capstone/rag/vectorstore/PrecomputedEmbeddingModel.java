@@ -25,6 +25,16 @@ class PrecomputedEmbeddingModel implements EmbeddingModel {
     this.dimensions = dimensions;
   }
 
+  /** A model that answers a search with the query vector that was already computed. */
+  static PrecomputedEmbeddingModel forQuery(float[] vector, int dimensions) {
+    return new PrecomputedEmbeddingModel(Map.of(), dimensions) {
+      @Override
+      public float[] embed(String text) {
+        return vector.clone();
+      }
+    };
+  }
+
   @Override
   public List<float[]> embed(
       List<Document> documents, EmbeddingOptions options, BatchingStrategy batchingStrategy) {

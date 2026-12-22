@@ -1,9 +1,15 @@
 package com.capstone.rag.tools;
 
+import com.capstone.rag.chunking.PageNumbers;
 import com.capstone.rag.config.RagProperties;
+import com.capstone.rag.config.RetrievalProperties;
 import com.capstone.rag.embedding.VoyageEmbeddingException;
 import java.nio.charset.StandardCharsets;
+import java.sql.Array;
+import java.sql.PreparedStatement;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +22,7 @@ import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Component;
 
 /** Embeds a query and returns the nearest chunks in {@code document_chunks}. */
@@ -30,13 +37,18 @@ public class QueryVectorsTool implements DeveloperTool {
   private final JdbcTemplate jdbcTemplate;
   private final EmbeddingModel embeddingModel;
   private final RagProperties properties;
+  private final double threshold;
   private final TokenCountEstimator tokenCounter = new JTokkitTokenCountEstimator();
 
   public QueryVectorsTool(
-      JdbcTemplate jdbcTemplate, EmbeddingModel embeddingModel, RagProperties properties) {
+      JdbcTemplate jdbcTemplate,
+      EmbeddingModel embeddingModel,
+      RagProperties properties,
+      RetrievalProperties retrieval) {
     this.jdbcTemplate = jdbcTemplate;
     this.embeddingModel = embeddingModel;
     this.properties = properties;
+    this.threshold = retrieval.similarityThreshold();
   }
 
   @Override
@@ -83,7 +95,9 @@ public class QueryVectorsTool implements DeveloperTool {
       Map<String, Object> body = new LinkedHashMap<>();
       body.put("query", query);
       body.put("topK", topK);
-      body.put("results", documents.stream().map(QueryVectorsTool::toResult).toList());
+      body.put("similarityThreshold", threshold);
+      Map<String, Source> sources = sources(documents);
+      body.put("results", documents.stream().map(document -> toResult(document, sources)).toList());
       return new ToolResult(ToolResult.SUCCESS, body);
     } catch (VoyageEmbeddingException failure) {
       return ToolResult.error(
@@ -124,10 +138,54 @@ public class QueryVectorsTool implements DeveloperTool {
     return ToolResult.error(ToolResult.INVALID_INPUT, "VALIDATION_ERROR", message);
   }
 
-  private static Map<String, Object> toResult(Document document) {
+  private record Source(String displayName, List<Integer> pageStarts) {}
+
+  // One read for all the results; a chunk stored without a source record has no name or page.
+  private Map<String, Source> sources(List<Document> documents) {
+    Object[] ids =
+        documents.stream()
+            .map(document -> document.getMetadata().get("document_id"))
+            .filter(String.class::isInstance)
+            .distinct()
+            .toArray();
+    Map<String, Source> sources = new HashMap<>();
+    if (ids.length == 0) {
+      return sources;
+    }
+    RowCallbackHandler collect =
+        row -> {
+          Array starts = row.getArray("page_starts");
+          sources.put(
+              row.getString("document_id"),
+              new Source(
+                  row.getString("display_name"),
+                  starts == null ? List.of() : Arrays.asList((Integer[]) starts.getArray())));
+        };
+    jdbcTemplate.query(
+        connection -> {
+          PreparedStatement statement =
+              connection.prepareStatement(
+                  "select document_id, display_name, page_starts from source_documents"
+                      + " where document_id = any(?)");
+          statement.setArray(1, connection.createArrayOf("text", ids));
+          return statement;
+        },
+        collect);
+    return sources;
+  }
+
+  private Map<String, Object> toResult(Document document, Map<String, Source> sources) {
+    Source source = sources.get(String.valueOf(document.getMetadata().get("document_id")));
+    Integer page =
+        source != null && document.getMetadata().get("char_start") instanceof Number start
+            ? PageNumbers.pageAt(source.pageStarts(), start.intValue())
+            : null;
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("id", document.getId());
     result.put("score", document.getScore());
+    result.put("passesThreshold", document.getScore() >= threshold);
+    result.put("documentName", source == null ? null : source.displayName());
+    result.put("page", page);
     result.put("content", preview(document.getText()));
     result.put("metadata", document.getMetadata());
     return result;

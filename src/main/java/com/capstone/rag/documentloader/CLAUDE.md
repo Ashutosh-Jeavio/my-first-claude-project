@@ -1,7 +1,7 @@
 # documentloader
 
 ## Role
-Loads one document from an allowlisted source and extracts its text.
+Loads one document from an allowlisted source and extracts its text, display name and page starts.
 
 ## Spec
 `docs/components/01-document-loader.md`

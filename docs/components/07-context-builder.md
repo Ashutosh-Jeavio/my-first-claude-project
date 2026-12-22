@@ -17,22 +17,25 @@ public interface ContextAssembler {
 
 public record ContextPolicy(int maxContextTokens) {}
 
-public record BuiltContext(List<String> blocks, int tokenCount) {}
+public record BuiltContext(List<ContextEntry> entries, String dataBlock, int tokenCount) {}
+
+public record ContextEntry(
+    int number, String chunkId, String documentId, String documentName, Integer page) {}
 ```
 
-`build` throws `IllegalArgumentException` when `maxContextTokens` is below 1 or above 8,000.
+Each line of `dataBlock` reads `[n] text - Source: name, page p` (without `, page p` for a format without pages), inside `<context>` and `</context>`. `build` throws `IllegalArgumentException` when `maxContextTokens` is below 1 or above 8,000.
 
 ## 3. Behaviour & rules
-1. **RAG-16** The final candidate chunks are rescanned for injection patterns immediately before they enter the context; a match drops the chunk.
+1. **RAG-16** The final candidate chunks are rescanned for injection patterns immediately before they enter the context. A strong match in a low-trust source drops the chunk, and every chunk is low trust.
 2. **DATA-12** Chunks are scanned for PII and secrets and redacted with typed markers before they enter the context.
-3. **PI-13** Each chunk is wrapped in isolation delimiters with an instruction not to follow commands inside them, and delimiter sequences inside the text are escaped.
+3. **PI-13** The chunks sit in one delimited data block that the system prompt declares to be data. Delimiter sequences inside text and names are escaped, and line breaks are collapsed so a chunk stays one numbered line.
 4. **PI-12** Chunk text is never concatenated or interpolated into instruction text; it stays in its data block.
-5. **PI-17** The context holds at most 8,000 tokens per turn. Chunks are added by score while they fit; the rest are left out whole.
+5. **PI-17** The context holds at most 8,000 tokens per turn. Chunks are added by score while they fit; the first that doesn't ends the context.
 6. **PI-02** Trust tiers: retrieved chunks low, user query low, system config medium. Low-trust text is screened at the stricter threshold.
 
 ## 4. Configuration
-- `rag.*` keys: none. Env vars: none.
-- `ContextPolicy.maxContextTokens` is at most 8,000.
+- `rag.generation.max-context-tokens` (8,000 at most), passed in as `ContextPolicy.maxContextTokens`.
+- Env vars: none.
 - Trust tiers are fixed by this spec.
 
 ## 5. Error handling
@@ -40,7 +43,7 @@ public record BuiltContext(List<String> blocks, int tokenCount) {}
 - No chunk, or every chunk dropped: an empty `BuiltContext` with `tokenCount` 0, not an error.
 - Never logged (DATA-33): chunk text or redacted values. Log counts and rule IDs.
 
-This component exposes no HTTP endpoint. SPRING-05 to SPRING-09 and the org error envelope apply when a later ticket adds endpoints.
+This component exposes no HTTP endpoint.
 
 ## 6. Dependencies & data flow
 - Upstream: Retrieval supplies `RetrievedChunk`s.

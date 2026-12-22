@@ -22,7 +22,8 @@ Architecture: `docs/architecture/rag-architecture.md`.
 docker run -p 5432:5432 -e POSTGRES_PASSWORD=$PGVECTOR_PASSWORD ankane/pgvector
 ```
 
-Set `VOYAGE_API_KEY`, `GEMINI_API_KEY`, `PGVECTOR_URL`, `PGVECTOR_USER` and `PGVECTOR_PASSWORD` in
+Set `VOYAGE_API_KEY`, `GEMINI_API_KEY`, `RAG_AUDIT_HMAC_KEY` (at least 32 random bytes),
+`PGVECTOR_URL`, `PGVECTOR_USER` and `PGVECTOR_PASSWORD` in
 the environment or in a git-ignored `.env` (see `.env.example`). Startup fails when one is missing.
 The app reads the environment only; the tool scripts also load `.env`.
 
@@ -49,7 +50,39 @@ rag.ingestion.max-batch-size: 50
 rag.ingestion.retention.period: 90d
 rag.ingestion.retention.cron: "0 30 3 * * *"
 rag.screening.phone-default-region: IN
+spring.ai.google.genai.chat.options.temperature: 0.1
+spring.ai.google.genai.chat.options.max-output-tokens: 1024
+spring.ai.google.genai.chat.options.thinking-budget: 0
+spring.ai.retry.max-attempts: 3
+rag.retrieval.top-k: 5
+rag.retrieval.similarity-threshold: 0.75
+rag.retrieval.rate-limit.per-caller: 30
+rag.retrieval.rate-limit.per-tenant: 300
+rag.generation.max-context-tokens: 8000
+rag.generation.timeout: 30s
+rag.security.callers: []
+rag.audit.hmac-key: ${RAG_AUDIT_HMAC_KEY}
+rag.web.cors.allowed-origins: []
 ```
+
+## Querying
+`POST /api/query` answers from the ingested documents. Every call needs an API key.
+
+1. `scripts/new_api_key.sh` prints a new key and its SHA-256. Give the key to the caller and put the
+   hash in `RAG_CALLER_<ID>_KEY_SHA256`.
+2. Add the caller under `rag.security.callers` (`id`, `key-sha256`, `tenant-id`, `clearance`,
+   `roles`). With no callers every request gets 401.
+3. Call it:
+```bash
+curl -s http://localhost:8080/api/query -H "Authorization: Bearer $RAG_API_KEY" \
+  -H "Content-Type: application/json" -d '{"question":"How many days of leave do I get?"}'
+```
+
+Documents ingested before this change have no `source_documents` row and are not returned:
+re-ingest them.
+
+`scripts/eval/run_query_eval.sh` runs the evaluation with real keys; see
+`docs/evaluation/TKT-8-query-evaluation.md`.
 
 ## Module map
 All under `com.capstone.rag`.
@@ -66,6 +99,10 @@ All under `com.capstone.rag`.
 | `generation` | Answer with Gemini | `docs/components/08-generation.md` |
 | `ingestion` | Run the ingestion pipeline | `docs/specs/TKT-7-document-ingestion-pipeline-design.md` |
 | `screening` | Injection, hidden-text and PII screening | `docs/specs/TKT-7-document-ingestion-pipeline-design.md` |
+| `query` | `POST /api/query` and the retrieval audit | `docs/specs/TKT-8-query-pipeline-design.md` |
+| `security` | API-key authentication | `docs/specs/TKT-8-query-pipeline-design.md` |
+| `web` | Envelope, errors, request ID, CORS | `docs/specs/TKT-8-query-pipeline-design.md` |
+| `evaluation` | Query evaluation (`eval` profile) | `docs/specs/TKT-8-query-pipeline-design.md` |
 | `tools` | Read-only developer tools | `.claude/tools.json` |
 | `config` | Shared typed settings | none |
 

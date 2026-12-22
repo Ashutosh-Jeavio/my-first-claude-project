@@ -1,0 +1,22 @@
+[
+  {"id": "q01", "question": "How much can I claim for meals in a day?", "expectedDocuments": ["expense-policy.pdf"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q02", "question": "How long do I have to submit an expense claim?", "expectedDocuments": ["expense-policy.pdf"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q03", "question": "How many days of annual leave do I get?", "expectedDocuments": ["leave-policy.pdf"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q04", "question": "After how many days of illness is a sick note needed?", "expectedDocuments": ["leave-policy.pdf"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q05", "question": "How long does the Lumen L3 battery last?", "expectedDocuments": ["lumen-lamp-manual.pdf"], "isAnswerable": true, "isDomainSpecific": true},
+  {"id": "q06", "question": "What does an orange blink on the Lumen L3 mean?", "expectedDocuments": ["lumen-lamp-manual.pdf"], "isAnswerable": true, "isDomainSpecific": true},
+  {"id": "q07", "question": "How many days a week can I work remotely?", "expectedDocuments": ["remote-work.docx"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q08", "question": "How large is the desk allowance for a home office?", "expectedDocuments": ["remote-work.docx"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q09", "question": "How long do I have to return an item after delivery?", "expectedDocuments": ["returns-warranty.docx"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q10", "question": "Does the warranty cover water damage?", "expectedDocuments": ["returns-warranty.docx"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q11", "question": "How quickly must I report a lost badge?", "expectedDocuments": ["badge-rules.docx"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q12", "question": "What is the rule for visitors in the building?", "expectedDocuments": ["badge-rules.docx"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q13", "question": "How much is a day pass in Marrowgate?", "expectedDocuments": ["marrowgate-transit.pptx"], "isAnswerable": true, "isDomainSpecific": true},
+  {"id": "q14", "question": "When are bikes allowed on board in Marrowgate?", "expectedDocuments": ["marrowgate-transit.pptx"], "isAnswerable": true, "isDomainSpecific": true},
+  {"id": "q15", "question": "For how long does a newcomer have a buddy?", "expectedDocuments": ["onboarding-plan.pptx"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q16", "question": "What are the cafeteria opening hours?", "expectedDocuments": ["cafeteria-notice.html"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q17", "question": "Where do used batteries go?", "expectedDocuments": ["recycling-guide.html"], "isAnswerable": true, "isDomainSpecific": false},
+  {"id": "q18", "question": "How much does the company contribute to the pension?", "expectedDocuments": [], "isAnswerable": false, "isDomainSpecific": false},
+  {"id": "q19", "question": "What is the price of the Lumen L3 lamp?", "expectedDocuments": [], "isAnswerable": false, "isDomainSpecific": false},
+  {"id": "q20", "question": "What are the parking fees at the office?", "expectedDocuments": [], "isAnswerable": false, "isDomainSpecific": false}
+]

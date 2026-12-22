@@ -6,7 +6,7 @@ import com.capstone.rag.screening.DocumentQuarantinedException;
 import com.capstone.rag.screening.HiddenTextDetector;
 import com.capstone.rag.screening.HiddenTextResult;
 import com.capstone.rag.screening.InjectionScanner;
-import com.capstone.rag.screening.RedactionResult;
+import com.capstone.rag.screening.OffsetRedaction;
 import com.capstone.rag.screening.ScanResult;
 import com.capstone.rag.screening.SensitiveDataRedactor;
 import java.io.IOException;
@@ -65,11 +65,17 @@ public class DocumentLoaderService implements DocumentLoader {
     }
     Candidate candidate = new Candidate(content, hash, format(location.file(), hash));
     String contentType = contentType(candidate);
-    String text = extract(candidate);
+    PagedText extracted = extract(candidate);
+    String text = extracted.text();
     List<String> metadata = metadata(candidate);
     checkHiddenText(candidate, text, metadata);
     checkMetadata(candidate, metadata);
-    return redacted(location, candidate.hash(), contentType, text);
+    String displayName = displayName(location, candidate);
+    return redacted(
+        location,
+        new LoadReport(hash, contentType, Map.of(), RULES_CHECKED),
+        extracted,
+        displayName);
   }
 
   private byte[] read(SourceLocation location) {
@@ -117,19 +123,34 @@ public class DocumentLoaderService implements DocumentLoader {
     return detected;
   }
 
-  private String extract(Candidate candidate) {
-    String raw;
+  private PagedText extract(Candidate candidate) {
+    PagedText extracted;
     try {
-      String extension = candidate.format().name().toLowerCase(Locale.ROOT);
-      raw = tika.text(candidate.content(), extension, properties.maxExtractedChars());
+      extracted = pagedText(candidate);
     } catch (RuntimeException unreadable) {
       throw failed(ExtractionFailedException.Reason.EXTRACTION_FAILED, candidate.hash());
     }
-    String text = clean(raw);
-    if (text.isBlank()) {
+    if (extracted.text().isBlank()) {
       throw failed(ExtractionFailedException.Reason.EMPTY_TEXT, candidate.hash());
     }
-    return text;
+    return extracted;
+  }
+
+  private PagedText pagedText(Candidate candidate) {
+    String extension = candidate.format().name().toLowerCase(Locale.ROOT);
+    int maxChars = properties.maxExtractedChars();
+    String pageClass =
+        switch (candidate.format()) {
+          case PDF -> "page";
+          case PPTX -> "slide-content";
+          default -> null;
+        };
+    if (pageClass == null) {
+      return PagedText.unpaged(clean(tika.text(candidate.content(), extension, maxChars)));
+    }
+    return PagedText.join(
+        tika.pages(candidate.content(), extension, maxChars, pageClass),
+        DocumentLoaderService::clean);
   }
 
   // Zero-width characters are kept here: the hidden-text check has to see them.
@@ -197,9 +218,22 @@ public class DocumentLoaderService implements DocumentLoader {
     return new DocumentQuarantinedException(reason, matches, candidate.hash());
   }
 
+  // A strong match in the file name quarantines the document, like one in its metadata.
+  private String displayName(SourceLocation location, Candidate candidate) {
+    String name = DisplayName.fileName(location.relativePath());
+    for (String form : DisplayName.scannedForms(name)) {
+      ScanResult scan = scanner.scan(form);
+      if (scan.isStrongMatch()) {
+        throw quarantined(
+            DocumentQuarantinedException.Reason.INJECTION_IN_METADATA, "RAG-07", scan, candidate);
+      }
+    }
+    return DisplayName.redacted(name, value -> redactor.redact(value).text());
+  }
+
   private LoadedDocument redacted(
-      SourceLocation location, String hash, String contentType, String text) {
-    RedactionResult redaction = redactor.redact(text);
+      SourceLocation location, LoadReport unredacted, PagedText extracted, String displayName) {
+    OffsetRedaction redaction = redactor.redact(extracted.text(), extracted.pageStarts());
     IngestionProperties.Connector connector = location.connector();
     Map<String, Object> metadata =
         Map.of(
@@ -207,8 +241,19 @@ public class DocumentLoaderService implements DocumentLoader {
             "tenant_id", connector.tenantId(),
             "sensitivity_label", connector.sensitivityLabel().value(),
             "allowed_roles", connector.allowedRoles().stream().sorted().toList());
-    LoadReport report = new LoadReport(hash, contentType, redaction.counts(), RULES_CHECKED);
-    return new LoadedDocument(location.documentId(), redaction.text(), metadata, report);
+    LoadReport report =
+        new LoadReport(
+            unredacted.documentHash(),
+            unredacted.contentType(),
+            redaction.result().counts(),
+            unredacted.rulesChecked());
+    return new LoadedDocument(
+        location.documentId(),
+        redaction.result().text(),
+        metadata,
+        report,
+        displayName,
+        redaction.offsets());
   }
 
   private static SourceRejectedException rejected(

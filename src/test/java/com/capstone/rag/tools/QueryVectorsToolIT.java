@@ -3,6 +3,7 @@ package com.capstone.rag.tools;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.capstone.rag.config.RagProperties;
+import com.capstone.rag.config.RetrievalProperties;
 import com.capstone.rag.embedding.VoyageEmbeddingOptions;
 import com.capstone.rag.support.FakeEmbeddingConfig;
 import com.capstone.rag.support.FakeEmbeddingConfig.FakeEmbeddingModel;
@@ -35,6 +36,7 @@ class QueryVectorsToolIT {
   @Autowired private FakeEmbeddingModel embeddingModel;
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private RagProperties properties;
+  @Autowired private RetrievalProperties retrieval;
   @Autowired private ObjectMapper objectMapper;
 
   @BeforeEach
@@ -45,6 +47,7 @@ class QueryVectorsToolIT {
   @AfterEach
   void emptyTheTable() {
     jdbcTemplate.update("delete from document_chunks");
+    jdbcTemplate.update("delete from source_documents");
   }
 
   @Test
@@ -169,7 +172,8 @@ class QueryVectorsToolIT {
         new QueryVectorsTool(
             new JdbcTemplate(new DriverManagerDataSource("jdbc:postgresql://localhost:1/none")),
             embeddingModel,
-            properties);
+            properties,
+            retrieval);
 
     assertError(
         unreachable.run(new DefaultApplicationArguments("--query=hello")),
@@ -194,6 +198,35 @@ class QueryVectorsToolIT {
   @Test
   void aQueryOneTokenOverTheLimitIsRejected() {
     assertError(run("--query=token" + " token".repeat(256)), 2, "VALIDATION_ERROR");
+  }
+
+  @Test
+  void resultsCarryNamePageAndThresholdFlag() {
+    jdbcTemplate.update(
+        "insert into source_documents (id, document_id, connector_id, display_name,"
+            + " content_type, page_starts, document_hash) values (gen_random_uuid(), 'doc-1',"
+            + " 'handbook', 'manual.pdf', 'application/pdf', '{0,100}', 'hash')");
+    vectorStore.add(
+        List.of(new Document("paged chunk", Map.of("document_id", "doc-1", "char_start", 150))));
+
+    ToolResult result = run("--query=paged chunk");
+
+    assertThat(result.body()).containsEntry("similarityThreshold", 0.75);
+    Map<?, ?> first = (Map<?, ?>) results(result).get(0);
+    assertThat(first.get("documentName")).isEqualTo("manual.pdf");
+    assertThat(first.get("page")).isEqualTo(2);
+    assertThat(first.get("passesThreshold")).isEqualTo(true);
+  }
+
+  @Test
+  void aChunkWithoutASourceRowHasNullNameAndPage() {
+    vectorStore.add(List.of(new Document("loose chunk", Map.of("source", "a"))));
+
+    Map<?, ?> first = (Map<?, ?>) results(run("--query=loose chunk")).get(0);
+
+    assertThat(first.containsKey("documentName")).isTrue();
+    assertThat(first.get("documentName")).isNull();
+    assertThat(first.get("page")).isNull();
   }
 
   private ToolResult run(String... arguments) {

@@ -168,6 +168,8 @@ class IngestionServiceTest {
         "d".repeat(64),
         "text",
         Map.of(),
-        new LoadReport("h", "application/pdf", Map.of(), List.of()));
+        new LoadReport("h", "application/pdf", Map.of(), List.of()),
+        "a.pdf",
+        List.of(0));
   }
 }

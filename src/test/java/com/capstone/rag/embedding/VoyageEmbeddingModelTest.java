@@ -24,6 +24,8 @@ import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -69,6 +71,48 @@ class VoyageEmbeddingModelTest {
 
     assertThat(call("a", "b").getResults()).hasSize(2);
     server.verify();
+  }
+
+  // The API rejects unknown fields, which must not break reading Voyage's richer responses.
+  @Test
+  void extraResponseFieldsAreIgnoredByAStrictMapper() {
+    RestClient.Builder strict =
+        RestClient.builder()
+            .baseUrl("https://voyage.test/v1")
+            .messageConverters(converters -> {
+              converters.clear();
+              converters.add(
+                  new MappingJackson2HttpMessageConverter(
+                      Jackson2ObjectMapperBuilder.json().failOnUnknownProperties(true).build()));
+            });
+    MockRestServiceServer strictServer = MockRestServiceServer.bindTo(strict).build();
+    VoyageEmbeddingModel strictModel =
+        new VoyageEmbeddingModel(
+            strict.build(),
+            new RagProperties(
+                new RagProperties.Chunking(512, 50),
+                new RagProperties.Embedding(
+                    "voyage-ai",
+                    "voyage-3.5",
+                    DIMENSIONS,
+                    new RagProperties.Batch(128, 100_000),
+                    new RagProperties.Retry(3, Duration.ofSeconds(1)))),
+            new VoyageProperties(
+                "https://voyage.test/v1",
+                "test-voyage-key",
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(30)));
+    String vector = Arrays.toString(new float[DIMENSIONS]);
+    strictServer
+        .expect(requestTo(URL))
+        .andRespond(
+            json(
+                "{\"object\":\"list\",\"model\":\"voyage-3.5\",\"data\":"
+                    + "[{\"object\":\"embedding\",\"index\":0,\"embedding\":"
+                    + vector
+                    + "}],\"usage\":{\"total_tokens\":1,\"text_tokens\":1}}"));
+
+    assertThat(strictModel.embed(List.of("a"))).hasSize(1);
   }
 
   @Test

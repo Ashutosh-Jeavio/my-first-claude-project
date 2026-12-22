@@ -1,0 +1,13 @@
+# The AC7 evaluation: no web server, and one connector for the rendered corpus.
+spring:
+  main:
+    web-application-type: none
+
+rag:
+  ingestion:
+    connectors:
+      - id: eval
+        root: target/eval/corpus
+        tenant-id: eval
+        sensitivity-label: internal
+        allowed-roles: [eval]

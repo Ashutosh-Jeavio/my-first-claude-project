@@ -29,6 +29,10 @@
     <bouncycastle.version>1.87</bouncycastle.version>
     <junrar.version>7.6.1</junrar.version>
     <guava.version>33.8.0-android</guava.version>
+    <!-- Boot BOM's Tomcat 10.1.55 has Critical advisories; 10.1.63 has none known. -->
+    <tomcat.version>10.1.63</tomcat.version>
+    <!-- The version Spring AI 1.1.8 is built against; imported to set the client timeout. -->
+    <google-genai.version>1.37.0</google-genai.version>
     <spotless.version>3.12.0</spotless.version>
     <skipITs>true</skipITs>
     <tika.version>3.3.1</tika.version>
@@ -141,6 +145,19 @@
       <artifactId>spring-web</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.genai</groupId>
+      <artifactId>google-genai</artifactId>
+      <version>${google-genai.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
     </dependency>
@@ -190,6 +207,11 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-test</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>

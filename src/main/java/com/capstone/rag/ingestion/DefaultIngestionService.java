@@ -88,7 +88,8 @@ class DefaultIngestionService implements IngestionService {
     ChunkingResult chunks = pipeline.chunker().chunk(document);
     attempt.chunked(chunks);
     List<EmbeddedChunk> embedded = pipeline.embedder().embed(chunks.accepted());
-    writer.replaceDocument(attempt.source(), embedded, chunks.quarantined());
+    writer.replaceDocument(
+        attempt.source(), new Replacement(attempt.record(), embedded, chunks.quarantined()));
     return recorder.record(
         attempt.entry(Decision.ACCEPTED, null, embedded.size(), chunks.quarantined().size()));
   }

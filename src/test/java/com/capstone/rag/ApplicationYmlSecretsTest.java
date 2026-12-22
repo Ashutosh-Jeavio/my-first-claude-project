@@ -17,7 +17,8 @@ class ApplicationYmlSecretsTest {
     "spring.datasource.username, PGVECTOR_USER",
     "spring.datasource.password, PGVECTOR_PASSWORD",
     "rag.embedding.voyage.api-key, VOYAGE_API_KEY",
-    "spring.ai.google.genai.api-key, GEMINI_API_KEY"
+    "spring.ai.google.genai.api-key, GEMINI_API_KEY",
+    "rag.audit.hmac-key, RAG_AUDIT_HMAC_KEY"
   })
   void eachRequiredSecretIsAnUnresolvedPlaceholderWithoutItsEnvVar(String key, String variable)
       throws IOException {

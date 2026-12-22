@@ -160,6 +160,8 @@ class ChunkingServiceTest {
             "tenant_id", "test-tenant",
             "sensitivity_label", "internal",
             "allowed_roles", List.of("employee")),
-        new LoadReport("h", "text/html", Map.of(), List.of()));
+        new LoadReport("h", "text/html", Map.of(), List.of()),
+        "a.html",
+        List.of());
   }
 }

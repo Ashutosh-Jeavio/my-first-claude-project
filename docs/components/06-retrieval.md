@@ -12,31 +12,37 @@ It does not build the prompt, call the generation model or change stored chunks.
 package com.capstone.rag.retrieval;
 
 public interface Retriever {
-  List<RetrievedChunk> retrieve(RetrievalRequest request);
+  RetrievalResult retrieve(RetrievalRequest request);
 }
 
 public record RetrievalRequest(
-    String question, String userId, String tenantId, String clearance, Set<String> roles,
-    int topK) {}
+    ScreenedQuestion question, CallerIdentity caller, RetrievalSettings settings) {}
 
-public record RetrievedChunk(Chunk chunk, double score, String sourceRecordId) {}
+public record RetrievalSettings(int topK, double similarityThreshold) {}
+
+public record RetrievalResult(
+    List<RetrievedChunk> chunks, List<ScoredRef> retrieved, List<DroppedRef> dropped) {}
+
+public record RetrievedChunk(Chunk chunk, double score, SourceRef source) {}
+
+public record SourceRef(String documentId, String documentName, Integer page) {}
 ```
 
-`retrieve` throws `IllegalArgumentException` (missing identity or filter) and `RateLimitExceededException` (HTTP 429 once endpoints exist). Identity, clearance and roles come from the verified session, never from request input.
+`retrieve` throws `IllegalArgumentException` (missing identity or filter) and `RateLimitExceededException` (HTTP 429 with `Retry-After`). `CallerIdentity` (ID, tenant, clearance, roles) comes from the authenticated API key, never from request input. `page` is null for a format without pages.
 
 ## 3. Behaviour & rules
-1. **RAG-14** Tenant, sensitivity and role filters are hard constraints inside the vector search call, never a post-filter and never left to the model. A call missing any of them is rejected.
-2. **RAG-15** After the search each chunk is re-checked; one above the requester's clearance, from a source downgraded or quarantined since ingestion, or outside a recency rule is dropped.
-3. **RAG-17** Only chunks that map to an existing, logged, non-quarantined source record are returned.
-4. **RAG-21** A user may make 30 queries per minute and a tenant 300 per minute. A breach returns 429.
-5. **RAG-23** Every query writes a structured audit record: query hash, hashed user and tenant IDs, chunks retrieved, filters applied, and chunks injected into context with their source IDs.
+1. **RAG-14** Tenant, sensitivity and role filters are hard constraints inside the vector search call, never a post-filter and never left to the model. A call missing any of them is rejected. The caller sees labels at or below their clearance.
+2. **RAG-15** After the search each chunk is re-checked; one above the caller's clearance, or from a document quarantined since ingestion, is dropped. There is no recency rule.
+3. **RAG-17** Only chunks whose document has a row in `source_documents` are returned.
+4. **RAG-21** A caller may make 30 queries per minute and a tenant 300 per minute. A breach returns 429 before anything is embedded or searched. Counters are fixed one-minute windows in memory, for one instance.
+5. **RAG-23** Every query writes a structured audit record: query hash, hashed caller and tenant IDs, chunks retrieved and dropped, filters applied, and chunks injected into context with their source IDs. The `query` package writes it from the `RetrievalResult`.
 6. **RAG-24** Audit records are kept 90 days (DATA-03) with the same access controls as security logs.
 7. **RAG-25** Each retrieval path has positive and negative evaluation queries, including cross-tenant ones; a single leak fails the run.
 
 ## 4. Configuration
-- `rag.*` keys: none of its own. Env vars: the datasource variables through VectorStore.
-- Limits fixed by this spec: 30 per user and 300 per tenant each minute; audit retention 90 days.
-- `topK` is chosen by the caller and must be at least 1.
+- `rag.retrieval.top-k` (5, 1 to 20) and `rag.retrieval.similarity-threshold` (0.75). The caller of the API can't change them.
+- `rag.retrieval.rate-limit.per-caller` (30) and `rag.retrieval.rate-limit.per-tenant` (300), per minute; audit retention 90 days.
+- Env vars: the datasource variables through VectorStore.
 
 ## 5. Error handling
 - Missing tenant, clearance or roles: `IllegalArgumentException`; nothing is searched.
@@ -44,12 +50,12 @@ public record RetrievedChunk(Chunk chunk, double score, String sourceRecordId) {
 - Store or embedding failure: the exception is passed on; no unfiltered fallback.
 - Never logged (DATA-33): the raw question, chunk text, raw user or tenant IDs.
 
-This component exposes no HTTP endpoint. SPRING-05 to SPRING-09 and the org error envelope apply when a later ticket adds endpoints.
+This component exposes no HTTP endpoint; `query` maps its exceptions.
 
 ## 6. Dependencies & data flow
-- Upstream: a caller with a verified identity; QueryEmbedding for the vector.
-- Downstream: ContextBuilder receives `RetrievedChunk`s.
-- External: VectorStore (PostgreSQL + pgvector); the audit log.
+- Upstream: `query` with an authenticated caller; QueryEmbedding for the vector.
+- Downstream: ContextBuilder receives `RetrievedChunk`s; `query` audits the `RetrievalResult`.
+- External: VectorStore (PostgreSQL + pgvector); `source_documents` and `quarantined_items`, read only.
 
 ## 7. Acceptance criteria & test cases
 1. Given a request without roles, when retrieval runs, then it is rejected and no search happens.

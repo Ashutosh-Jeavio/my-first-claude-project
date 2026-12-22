@@ -4,6 +4,7 @@ import com.capstone.rag.config.ScreeningProperties;
 import com.google.i18n.phonenumbers.PhoneNumberMatch;
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,9 @@ public class SensitiveDataRedactor {
           "^([A-Za-z][A-Za-z0-9+.-]{0,30}://|[A-Za-z]:\\\\|\\\\\\\\|\\.{1,2}/|~/"
               + "|/(etc|home|usr|var|opt|srv|tmp|mnt|data|root|Users|Volumes)/)");
   private static final Pattern PATH_SEPARATORS = Pattern.compile("[/\\\\?&#=:@]");
+
+  /** A span to replace, in the positions of the text being scanned. */
+  private record Edit(int start, int end) {}
 
   /** One pattern pass. {@code group} is the part replaced; {@code accepts} validates it. */
   private record Rule(EntityType type, Pattern pattern, int group, Predicate<String> accepts) {}
@@ -95,22 +99,33 @@ public class SensitiveDataRedactor {
   }
 
   public RedactionResult redact(String text) {
-    Map<String, Integer> counts = new LinkedHashMap<>();
-    String redacted = text;
-    for (Rule rule : RULES) {
-      redacted = apply(rule, redacted, counts);
-    }
-    redacted = redactCards(redacted, counts);
-    for (Rule rule : IDENTITY_RULES) {
-      redacted = apply(rule, redacted, counts);
-    }
-    return new RedactionResult(redactPhones(redacted, counts), Map.copyOf(counts));
+    return redact(text, List.of()).result();
   }
 
-  private static String apply(Rule rule, String text, Map<String, Integer> counts) {
+  /** Redacts and moves each offset, ascending in {@code text}, to where its text now is. */
+  public OffsetRedaction redact(String text, List<Integer> offsets) {
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    int[] moved = offsets.stream().mapToInt(Integer::intValue).toArray();
+    String redacted = text;
+    for (Rule rule : RULES) {
+      redacted = apply(rule, redacted, counts, moved);
+    }
+    redacted = redactCards(redacted, counts, moved);
+    for (Rule rule : IDENTITY_RULES) {
+      redacted = apply(rule, redacted, counts, moved);
+    }
+    redacted = redactPhones(redacted, counts, moved);
+    // Offsets inside one replaced span would otherwise meet.
+    for (int at = 1; at < moved.length; at++) {
+      moved[at] = Math.max(moved[at], moved[at - 1] + 1);
+    }
+    return new OffsetRedaction(
+        new RedactionResult(redacted, Map.copyOf(counts)), Arrays.stream(moved).boxed().toList());
+  }
+
+  private static String apply(Rule rule, String text, Map<String, Integer> counts, int[] offsets) {
     Matcher matcher = rule.pattern().matcher(text);
-    StringBuilder out = new StringBuilder();
-    int copied = 0;
+    List<Edit> edits = new ArrayList<>();
     boolean found = matcher.find();
     while (found) {
       if (!rule.accepts().test(matcher.group(rule.group()))) {
@@ -119,36 +134,57 @@ public class SensitiveDataRedactor {
             rule.type() == EntityType.AADHAAR ? matcher.find(matcher.start() + 1) : matcher.find();
         continue;
       }
-      out.append(text, copied, matcher.start(rule.group())).append(rule.type().marker());
-      copied = matcher.end(rule.group());
-      counts.merge(rule.type().name(), 1, Integer::sum);
+      edits.add(new Edit(matcher.start(rule.group()), matcher.end(rule.group())));
       found = matcher.find();
+    }
+    return replace(text, edits, rule.type(), counts, offsets);
+  }
+
+  private static String redactCards(String text, Map<String, Integer> counts, int[] offsets) {
+    List<Edit> edits =
+        CardNumbers.find(text).stream().map(card -> new Edit(card.start(), card.end())).toList();
+    return replace(text, edits, EntityType.CREDIT_CARD, counts, offsets);
+  }
+
+  private String redactPhones(String text, Map<String, Integer> counts, int[] offsets) {
+    List<Edit> edits = new ArrayList<>();
+    PhoneNumberUtil.getInstance()
+        .findNumbers(text, region, PhoneNumberUtil.Leniency.VALID, Long.MAX_VALUE)
+        .forEach((PhoneNumberMatch match) -> edits.add(new Edit(match.start(), match.end())));
+    return replace(text, edits, EntityType.PHONE, counts, offsets);
+  }
+
+  // The spans are ascending and don't overlap.
+  private static String replace(
+      String text, List<Edit> edits, EntityType type, Map<String, Integer> counts, int[] offsets) {
+    if (edits.isEmpty()) {
+      return text;
+    }
+    StringBuilder out = new StringBuilder();
+    int copied = 0;
+    for (Edit edit : edits) {
+      out.append(text, copied, edit.start()).append(type.marker());
+      copied = edit.end();
+    }
+    counts.merge(type.name(), edits.size(), Integer::sum);
+    for (int at = 0; at < offsets.length; at++) {
+      offsets[at] = shift(offsets[at], edits, type.marker().length());
     }
     return out.append(text.substring(copied)).toString();
   }
 
-  private static String redactCards(String text, Map<String, Integer> counts) {
-    StringBuilder out = new StringBuilder(text);
-    // From the last to the first, so earlier positions stay correct.
-    for (CardNumbers.Span card : CardNumbers.find(text).reversed()) {
-      out.replace(card.start(), card.end(), EntityType.CREDIT_CARD.marker());
-      counts.merge(EntityType.CREDIT_CARD.name(), 1, Integer::sum);
+  private static int shift(int offset, List<Edit> edits, int markerLength) {
+    int delta = 0;
+    for (Edit edit : edits) {
+      if (edit.end() <= offset) {
+        delta += markerLength - (edit.end() - edit.start());
+      } else if (edit.start() < offset) {
+        return edit.start() + delta + Math.min(offset - edit.start(), markerLength);
+      } else {
+        break;
+      }
     }
-    return out.toString();
-  }
-
-  private String redactPhones(String text, Map<String, Integer> counts) {
-    List<PhoneNumberMatch> matches = new ArrayList<>();
-    PhoneNumberUtil.getInstance()
-        .findNumbers(text, region, PhoneNumberUtil.Leniency.VALID, Long.MAX_VALUE)
-        .forEach(matches::add);
-    StringBuilder out = new StringBuilder(text);
-    // From the last to the first, so earlier positions stay correct.
-    for (PhoneNumberMatch match : matches.reversed()) {
-      out.replace(match.start(), match.end(), EntityType.PHONE.marker());
-      counts.merge(EntityType.PHONE.name(), 1, Integer::sum);
-    }
-    return out.toString();
+    return offset + delta;
   }
 
   // A URL or file path mixes enough characters to pass as random, so its parts are judged one
