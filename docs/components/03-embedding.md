@@ -23,12 +23,13 @@ public record EmbeddedChunk(Chunk chunk, float[] vector) {}
 ## 3. Behaviour & rules
 1. Calls go through the `EmbeddingModel` bean (`VoyageEmbeddingModel`). Nothing else calls Voyage over HTTP.
 2. Chunks are sent with `input_type` set to `document`.
-3. Input is sent in batches within Voyage's per-request limits on input count and total tokens. An empty list makes no call.
+3. Input is sent in batches of at most `rag.embedding.batch.max-inputs` chunks and `max-tokens` estimated tokens (Voyage allows 1000 inputs and 320K tokens per request). An empty list makes no call. Timeouts, 429 and 5xx failures (`VoyageEmbeddingException.isRetryable`) are retried three times with 1s, 2s, 4s backoff plus jitter.
 4. The result has one `EmbeddedChunk` per input chunk, in input order, each with a 1024-element vector.
 5. **DATA-13** Only text already redacted for PII and secrets is embedded, and vectors are treated as being as sensitive as their source text.
 
 ## 4. Configuration
 - `rag.embedding.provider`, `rag.embedding.model`, `rag.embedding.dimensions`.
+- `rag.embedding.batch.max-inputs` (128), `.max-tokens` (100000); `rag.embedding.retry.max-attempts` (3 retries), `.initial-backoff` (1s).
 - `rag.embedding.voyage.base-url` (HTTPS only), `.api-key`, `.connect-timeout` (5s), `.read-timeout` (30s).
 - Env var: `VOYAGE_API_KEY`.
 

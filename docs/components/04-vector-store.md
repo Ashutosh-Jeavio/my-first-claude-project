@@ -25,6 +25,10 @@ public record RetrievalQuery(
 public record StoredChunk(Chunk chunk, double score) {}
 ```
 
+`save` and `deleteByDocument` are implemented by `VectorStoreService`. `search`, `RetrievalQuery`, `StoredChunk` and acceptance criterion 4 arrive with the Retrieval ticket.
+
+`save` hands `PgVectorStore` the vectors already computed through `PrecomputedEmbeddingModel`, a local lookup that never calls Voyage.
+
 `save` throws `MissingMetadataException`; `search` throws `IllegalArgumentException` when a filter is missing. Database failures surface as Spring's `DataAccessException`.
 
 ## 3. Behaviour & rules
@@ -35,6 +39,7 @@ public record StoredChunk(Chunk chunk, double score) {}
 5. **DATA-03** Chunks are kept as long as their source document; `deleteByDocument` removes all of them when it is deleted.
 6. **DATA-08** The table, its index and its backups are protected like the primary store: authenticated, least-privilege, never public.
 7. Spring AI upserts do not update `updated_at`; an implementation that needs it must set it itself.
+8. Flyway V2 adds an index on `metadata->>'document_id'` and two tables the `ingestion` package writes: `ingestion_audit_records` (one row per attempt) and `quarantined_items` (pointers to quarantined documents and chunks, never their text). Both are kept 90 days (DATA-03) and protected like `document_chunks` (DATA-08).
 
 ## 4. Configuration
 - `spring.datasource.*` from `PGVECTOR_URL`, `PGVECTOR_USER`, `PGVECTOR_PASSWORD`.
@@ -60,7 +65,7 @@ This component exposes no HTTP endpoint. SPRING-05 to SPRING-09 and the org erro
 3. Given a saved chunk, when its row is read, then the metadata holds no PII beyond the access fields.
 4. Given chunks of two tenants, when one tenant searches, then no chunk of the other is returned.
 5. Given a deleted source document, when `deleteByDocument` runs, then none of its chunks remain.
-6. Given a database role without grants, when it reads `document_chunks`, then access is refused.
+6. Given a database role without grants, when it reads `document_chunks`, `ingestion_audit_records` or `quarantined_items`, then access is refused.
 7. Given an existing chunk, when it is upserted through Spring AI, then tests expect `updated_at` to be unchanged.
 
 ## Cross-review

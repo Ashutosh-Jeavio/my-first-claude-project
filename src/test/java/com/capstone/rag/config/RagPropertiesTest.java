@@ -3,6 +3,7 @@ package com.capstone.rag.config;
 import static com.capstone.rag.support.FailureMessages.mentionsProperty;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -30,7 +31,13 @@ class RagPropertiesTest {
       RagProperties properties = context.getBean(RagProperties.class);
       assertThat(properties.chunking()).isEqualTo(new RagProperties.Chunking(512, 50));
       assertThat(properties.embedding())
-          .isEqualTo(new RagProperties.Embedding("voyage-ai", "voyage-3.5", 1024));
+          .isEqualTo(
+              new RagProperties.Embedding(
+                  "voyage-ai",
+                  "voyage-3.5",
+                  1024,
+                  new RagProperties.Batch(128, 100_000),
+                  new RagProperties.Retry(3, Duration.ofSeconds(1))));
     });
   }
 

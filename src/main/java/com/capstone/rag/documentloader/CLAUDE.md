@@ -7,7 +7,7 @@ Loads one document from an allowlisted source and extracts its text.
 `docs/components/01-document-loader.md`
 
 ## Allowed dependencies
-Spring AI `TikaDocumentReader`, `config`.
+Spring AI `TikaDocumentReader`, `screening`, `config`, Tika, PDFBox, POI, jsoup.
 
 ## Forbidden
 Importing `chunking`, `embedding` or `vectorstore`; network calls; `ChatModel`.

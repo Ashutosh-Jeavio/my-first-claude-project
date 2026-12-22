@@ -36,3 +36,18 @@ rag:
     voyage:
       base-url: https://api.voyageai.com/v1
       api-key: ${VOYAGE_API_KEY}
+    batch:
+      max-inputs: 128
+      max-tokens: 100000
+    retry:
+      max-attempts: 3
+      initial-backoff: 1s
+  ingestion:
+    max-file-size: 25MB
+    max-batch-size: 50
+    connectors: [] # e.g. - { id: handbook, root: /data/handbook, tenant-id: acme, sensitivity-label: internal, allowed-roles: [employee] }
+    retention:
+      period: 90d
+      cron: "0 30 3 * * *"
+  screening:
+    phone-default-region: IN
