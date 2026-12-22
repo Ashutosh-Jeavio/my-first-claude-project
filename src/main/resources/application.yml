@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: rag-system
+  datasource:
+    url: ${PGVECTOR_URL}
+    username: ${PGVECTOR_USER}
+    password: ${PGVECTOR_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  ai:
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          options:
+            model: gemini-2.5-flash
+    vectorstore:
+      pgvector:
+        table-name: document_chunks
+        initialize-schema: false
+        schema-validation: true
+        dimensions: 1024
+        distance-type: COSINE_DISTANCE
+        index-type: HNSW
+
+rag:
+  chunking:
+    size: 512
+    overlap: 50
+  embedding:
+    provider: voyage-ai
+    model: voyage-3.5
+    dimensions: 1024
+    voyage:
+      base-url: https://api.voyageai.com/v1
+      api-key: ${VOYAGE_API_KEY}
