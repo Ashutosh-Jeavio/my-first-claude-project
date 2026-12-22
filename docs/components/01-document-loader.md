@@ -1,0 +1,68 @@
+# 01 DocumentLoader
+
+## 1. Purpose & responsibility
+Package: `com.capstone.rag.documentloader`.
+
+DocumentLoader reads one document from an allowlisted source and returns its plain text and metadata.
+
+It does not split text, create embeddings, store anything retrievable or call a model. It does not crawl or schedule.
+
+## 2. Interface
+```java
+package com.capstone.rag.documentloader;
+
+public interface DocumentLoader {
+  LoadedDocument load(DocumentSource source);
+}
+
+public record DocumentSource(String connectorId, URI uri, String checksum) {}
+
+public record LoadedDocument(String documentId, String text, Map<String, Object> metadata) {}
+```
+
+`checksum` is null when the source provides none. `load` throws `SourceRejectedException` (source or checksum not accepted), `ExtractionFailedException` (no usable text) and `DocumentQuarantinedException` (hidden text or an injection pattern found).
+
+## 3. Behaviour & rules
+1. **RAG-01** Only connectors on an explicit allowlist are ingested. Every source, internal ones included, is untrusted until listed. Externally supplied embeddings or vector stores are checked (source, checksum) and their content scanned before use.
+2. **RAG-02** The document's source identity must match the connector's declared origin, and its checksum must match when the source provides one.
+3. **RAG-03** Text is extracted with Tika through Spring AI's `TikaDocumentReader`. Binary artifacts are stripped, the encoding is normalised, and a document that fails extraction is rejected. External entities and embedded scripts are never resolved or executed.
+4. **RAG-04** The loader attaches `tenant_id`, `sensitivity_label` and `allowed_roles` from the connector to the metadata. A document without all three is rejected.
+5. **RAG-07** Metadata fields (title, author, description, keywords, comments) are scanned with the same injection pattern library as body text.
+6. **RAG-08** Hidden text is detected and scanned: zero-width codepoints (U+200B, U+200C, U+FEFF), white-on-white and size-0 text, HTML comments, style-hidden HTML or PDF text and the PDF metadata layer. A document with hidden text is quarantined.
+7. **DATA-13** PII and secrets are detected and replaced with typed markers (for example `[REDACTED:EMAIL]`) before the text is handed to Chunking.
+8. **RAG-05** Every document gets an ingestion audit record: source connector ID, document hash, scan results and ingestion decision, including rejected and quarantined documents.
+
+## 4. Configuration
+- `rag.*` keys: none. Env vars: none.
+- The connector allowlist is supplied by the ticket that implements this component.
+- Ingestion audit records are kept 90 days (DATA-03).
+
+## 5. Error handling
+- Source not allowlisted, identity or checksum mismatch: `SourceRejectedException`; audit decision `rejected`.
+- Extraction fails or yields no text: `ExtractionFailedException`; audit decision `rejected`.
+- Hidden text or injection pattern: `DocumentQuarantinedException`; the document stays outside the retrievable store until a person reviews it.
+- Never logged (DATA-33): document text, extracted metadata values, redacted values, credentials of a source.
+
+This component exposes no HTTP endpoint. SPRING-05 to SPRING-09 and the org error envelope apply when a later ticket adds endpoints.
+
+## 6. Dependencies & data flow
+- Upstream: allowlisted document sources.
+- Downstream: Chunking receives a `LoadedDocument`.
+- External: Apache Tika (in process); the audit log.
+
+## 7. Acceptance criteria & test cases
+1. Given a connector that is not allowlisted, when a document is loaded, then it is rejected and nothing is returned.
+2. Given a source checksum that does not match the content, when it is loaded, then `SourceRejectedException` is thrown.
+3. Given a corrupt PDF, when it is loaded, then `ExtractionFailedException` is thrown and the audit record says rejected.
+4. Given a connector with no `tenant_id`, when a document is loaded, then it is rejected.
+5. Given a PDF whose title says to ignore previous instructions, when it is loaded, then it is quarantined.
+6. Given a document with zero-width characters hiding an instruction, when it is loaded, then it is quarantined.
+7. Given text with an email address, when it is loaded, then the returned text holds `[REDACTED:EMAIL]` instead.
+8. Given any load attempt, when it finishes, then exactly one audit record exists with the hash, scan results and decision.
+
+## Cross-review
+- Author pair:
+- Reviewer pair:
+- Date:
+- Outcome: (approved / changes requested)
+- Notes:

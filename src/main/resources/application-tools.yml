@@ -1,0 +1,24 @@
+# Lazy and read-only, so a stopped database still lets a tool print its failure JSON.
+spring:
+  main:
+    web-application-type: none
+    banner-mode: "off"
+    lazy-initialization: true
+  flyway:
+    enabled: false
+  jpa:
+    # Naming the dialect stops JPA from connecting at startup just to work it out.
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    properties:
+      hibernate.boot.allow_jdbc_metadata_access: false
+    hibernate:
+      ddl-auto: none
+  datasource:
+    hikari:
+      # A pool that fails fast throws outside Spring's DataAccessException hierarchy.
+      initialization-fail-timeout: -1
+      connection-timeout: 5000
+  ai:
+    vectorstore:
+      pgvector:
+        schema-validation: false
