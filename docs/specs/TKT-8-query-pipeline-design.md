@@ -103,7 +103,7 @@ The repo is existing code, so no org stack file applies (H-14). The org Spring B
 | D14 | Question screening | Blank, over 4,000 characters, or over 256 tokens → 400. A strong injection match → 422 `QUERY_REJECTED` and a security-log entry (RAG-20). PII and secrets are redacted before embedding and generation (DATA-10, DATA-26), with a notice in `meta.notices`. | Spec 05 says "rejected or flagged". Rejected is chosen. The character cap stops huge bodies before tokenising. |
 | D15 | Output checks | In order: the canary or a secret (`SECRET` redaction) → withheld (502 `ANSWER_WITHHELD`, output hash in the security log; PI-24, DATA-27). Outside links (URLs, markdown links and images) are replaced with `[link removed]` (PI-23, PI-26). PII is redacted (DATA-11). Then citations are parsed (D10, D11). | Spec 08 rules 4–8. |
 | D16 | Prompt | System prompt in `src/main/resources/prompts/answer-system.st`. Security instructions open and close it (PI-14, PI-15). It holds a per-start random canary (128 bits, `SecureRandom`; PI-24, CRY-11), the ticket's instruction text, the fallback sentence and the citation format. The question and the context go in the user message in separate tagged data blocks (PI-12, PI-13). No few-shot examples (PI-16). | Ticket AC3. Prompt text in a resource, never in code. |
-| D17 | Model settings | `spring.ai.google.genai.chat.options.model: gemini-2.5-flash` (existing), `temperature: 0.1`, `max-output-tokens: 1024`, all in `application.yml`. Code never names a model or a parameter. | Ticket constraints. |
+| D17 | Model settings | `spring.ai.google.genai.chat.options.model: gemini-2.5-flash` (existing), `temperature: 0.1`, `max-output-tokens: 1024`, `thinking-budget: 0` (thinking off, so the whole output limit goes to the answer), all in `application.yml`. Code never names a model or a parameter. | Ticket constraints. |
 | D18 | Retrieval audit (RAG-23, RAG-24) | Flyway V3 `retrieval_audit_records`, one row per question that passes validation. Holds HMAC-SHA256 hashes of the question, caller ID and tenant ID (key `RAG_AUDIT_HMAC_KEY`, ≥ 32 bytes, from env, startup fails without it), plus filters, retrieved and injected chunk and document IDs with scores, and the outcome. Kept 90 days by `RetentionPurgeJob`. | Human accepted (part 4). A keyed hash, because questions and IDs are guessable inputs. TKT-6 D14 sets 90 days. |
 | D19 | Security log (RAG-20, PI-40, DATA-34) | A dedicated `SECURITY` logger (additivity off) to its own appender. It logs injection rejections, withheld answers, removed links and redaction counts, by hash, rule ID and count only. | Separate from the retrieval audit and the app log, as RAG-20 and DATA-34 ask. |
 | D20 | Rate limiting (RAG-21, API-33, API-38) | In memory, fixed one-minute windows: `rag.retrieval.rate-limit.per-caller: 30`, `per-tenant: 300`. Checked before any embedding or search. 429 with `Retry-After` (seconds to the window's end). | TKT-6 D12 values. One instance and no shared cache, so API-36 doesn't apply. Counters are bounded by the configured callers and tenants. |
@@ -151,14 +151,14 @@ flowchart LR
 ```
 
 Package dependencies (each package's `CLAUDE.md` is updated to match):
-- `web` → `config`. Request ID filter, error advice, envelope records, CORS.
+- `web` → `config`, and the exception types of `queryembedding`, `retrieval`, `generation` and `embedding` (mapped by the error advice). Request ID filter, error advice, envelope records, CORS.
 - `security` → `config`, Spring Security. API key filter and security configuration.
 - `query` → `queryembedding`, `retrieval`, `contextbuilder`, `generation`, `screening`, `config`, `web` (envelope types), `JdbcTemplate` (audit). Controller, `QueryService`, audit log.
 - `queryembedding` → `screening`, `config`, Spring AI `EmbeddingModel` (query input type). Forbidden: `vectorstore`, `ChatModel` (unchanged).
 - `retrieval` → `queryembedding`, `vectorstore`, `config`, `JdbcTemplate` (read-only re-checks on `source_documents` and `quarantined_items`). Forbidden: `ChatModel`, post-filter-only access control.
 - `contextbuilder` → `retrieval` types, `screening`, JTokkit.
 - `generation` → `contextbuilder` types, `screening`, `config`, Spring AI `ChatClient`/`ChatModel` (the only package that may).
-- `evaluation` → `ingestion`, `retrieval`, `contextbuilder`, `generation`, `config`, PDFBox, POI, jsoup. Active only in the `eval` profile. Nothing depends on it.
+- `evaluation` → `ingestion`, `queryembedding`, `retrieval`, `contextbuilder`, `generation`, `config`, `documentloader` types, PDFBox, POI, jsoup. Active only in the `eval` profile. Nothing depends on it.
 - `vectorstore` gains `search`. `documentloader` and `ingestion` gain the name and page data. Nothing else changes direction.
 
 ## Components
@@ -228,11 +228,14 @@ Package dependencies (each package's `CLAUDE.md` is updated to match):
 ### retrieval (spec 06, updated)
 - **Interface:**
   ```java
-  public interface Retriever { List<RetrievedChunk> retrieve(RetrievalRequest request); }
+  public interface Retriever { RetrievalResult retrieve(RetrievalRequest request); }
   public record RetrievalRequest(ScreenedQuestion question, CallerIdentity caller, RetrievalSettings settings) {}
   public record RetrievalSettings(int topK, double similarityThreshold) {}
   public record RetrievedChunk(Chunk chunk, double score, SourceRef source) {}
   public record SourceRef(String documentId, String documentName, Integer page) {}
+  public record RetrievalResult(List<RetrievedChunk> chunks, List<ScoredRef> retrieved, List<DroppedRef> dropped) {}
+  public record ScoredRef(String chunkId, String documentId, double score) {}
+  public record DroppedRef(String chunkId, String reason) {}
   ```
 - **`RetrievalService`**:
   1. Rejects a request with a missing caller, tenant, clearance or roles (`IllegalArgumentException`), or `topK` < 1.
@@ -240,7 +243,7 @@ Package dependencies (each package's `CLAUDE.md` is updated to match):
   3. `QueryEmbedder.embed`, then `ChunkStore.search(new RetrievalQuery(vector, topK, threshold, tenantId, clearance.allowedUpTo(), roles))`.
   4. Re-checks (D21), in one batched read per question (no N+1). It selects the `source_documents` rows and the `document`-scope `quarantined_items` rows for the returned document IDs.
   5. Builds `SourceRef` with the display name and the page (D23).
-  6. Returns the survivors in score order, with the retrieved and dropped IDs for the audit.
+  6. Returns a `RetrievalResult`: the survivors in score order (`chunks`), everything the search returned (`retrieved`), and what the re-checks removed, with a reason (`dropped`), for the audit.
 - **`RateLimiter`**: per-caller and per-tenant counters for the current minute window, replaced when the window rolls over. Thread-safe.
 
 ### vectorstore (spec 04, updated)
@@ -294,6 +297,7 @@ Package dependencies (each package's `CLAUDE.md` is updated to match):
   4. **Citations (D10, D11).** If the normalised output contains the fallback sentence, the answer is exactly the fallback, with no citations and `isFallback` true. Otherwise the last `[Sources: …]` is parsed (whitespace-tolerant, numbers only). Numbers not in `context.entries` are dropped, duplicates removed, and the rest sorted. None left → fallback. Otherwise the line is rewritten to `[Sources: 1, 3]` at the end of the text.
 - **`UngroundedAnswerGenerator`** (`@Profile("eval")`, D27): `String generate(String question)`. Uses `prompts/ungrounded-system.st` (security blocks, canary, no context rule) and runs step 3's checks.
 - **`PromptTemplates`** loads both resources once at startup and fails startup if one is missing.
+- **Request timeout:** `GenerationProperties` gains `timeout` (`rag.generation.timeout`, 1s to 120s, default 30s). `GeminiClientConfig` defines the `com.google.genai.Client` bean with that HTTP timeout, replacing Spring AI's auto-configured one, because the SDK's default is no timeout. A timed-out call fails as `GenerationFailedException`. The bean only configures the client Spring AI uses; the application never calls the SDK to generate. `com.google.genai:google-genai` (1.37.0, already on the classpath through the Spring AI starter) is declared in the pom.
 
 ### documentloader and ingestion (TKT-7 code, changed)
 - **`LoadedDocument`** gains `String displayName` and `List<Integer> pageStarts` (empty for DOCX and HTML). `toString` still leaves out the text.
@@ -392,6 +396,7 @@ spring:
             model: gemini-2.5-flash
             temperature: 0.1
             max-output-tokens: 1024
+            thinking-budget: 0
 rag:
   retrieval:
     top-k: 5
@@ -400,6 +405,7 @@ rag:
   generation:
     max-context-tokens: 8000
     fallback-answer: "I don't have enough information to answer this."
+    timeout: 30s
   security:
     callers: []   # e.g. - { id: support-bot, key-sha256: ${RAG_CALLER_SUPPORT_BOT_KEY_SHA256}, tenant-id: acme, clearance: internal, roles: [employee] }
   audit:
@@ -528,3 +534,10 @@ Unit tests (`*Test`, `./mvnw verify`, no Docker) and integration tests (`*IT`, `
 - Embedding-similarity leak detection of the system prompt (PI-25 needs a prompt embedding, and none exists).
 - A recency rule for retrieval (RAG-15's optional part).
 - Filling in the specs' Cross-review blocks.
+
+## Amendments
+
+- 2026-12-22 — Components, generation: each Gemini call is bounded by `rag.generation.timeout` (default 30s) through the client Spring AI uses (planning)
+- 2026-12-22 — Decisions D17 and Configuration: Gemini thinking is off (`thinking-budget: 0`) (planning)
+- 2026-12-22 — Components, retrieval: `retrieve` returns a `RetrievalResult` with the chunks and the retrieved and dropped IDs (planning)
+- 2026-12-22 — Architecture, package dependencies: `web` reads the query components' exception types; `evaluation` also uses `queryembedding` and `documentloader` types (planning)
