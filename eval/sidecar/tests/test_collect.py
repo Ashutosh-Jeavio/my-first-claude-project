@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from rag_eval.collect import AppClient, AppNotRunning, collect
+from rag_eval.collect import AppClient, AppNotRunning, Pacing, collect
 from rag_eval.dataset import DatasetEntry
 from rag_eval.errors import CredentialsRejected, InputError, QuestionError
 
@@ -49,7 +49,8 @@ def app():
 
 
 def client(url, sleeps):
-    return AppClient(url, "test-key", sleep=sleeps.append, jitter=lambda: 0.0, min_interval=0)
+    pacing = Pacing(sleep=sleeps.append, jitter=lambda: 0.0, min_interval=0)
+    return AppClient(url, "test-key", pacing=pacing)
 
 
 def test_the_request_and_the_reply(app):

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from rag_eval.errors import CredentialsRejected, QuestionError, RunLimitReached
 from rag_eval.judge_model import JudgeModel
-from rag_eval.settings import Limits
+from rag_eval.settings import Judge, Limits
 
 
 class Out(BaseModel):
@@ -42,7 +42,7 @@ class Client:
 
 def judge(client, **limits):
     values = {"max_request_chars": 60000, "max_reply_tokens": 8000, "max_requests_per_run": 1000}
-    return JudgeModel(client, model="claude-sonnet-5-6", effort="medium",
+    return JudgeModel(client, judge=Judge(model="claude-sonnet-5-6", effort="medium"),
                       limits=Limits(**(values | limits)), system_prompt="RULES", canary="canary-1")
 
 

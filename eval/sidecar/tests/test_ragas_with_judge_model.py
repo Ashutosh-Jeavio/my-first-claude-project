@@ -34,8 +34,7 @@ def faithfulness(client=None, answer="a", passages=("p",), **limits):
     config = load_config()
     llm = JudgeModel(
         client or Client(),
-        model=config.judge.model,
-        effort=config.judge.effort,
+        judge=config.judge,
         limits=config.limits.model_copy(update=limits),
         system_prompt="RULES",
     )

@@ -12,7 +12,7 @@ import pydantic
 from ragas.llms.base import InstructorBaseRagasLLM
 
 from rag_eval.errors import CredentialsRejected, QuestionError, RunLimitReached
-from rag_eval.settings import Limits
+from rag_eval.settings import Judge, Limits
 from rag_eval.text_safety import unsafe_output
 
 LOG = logging.getLogger(__name__)
@@ -32,14 +32,13 @@ class JudgeModel(InstructorBaseRagasLLM):
         self,
         client,
         *,
-        model: str,
-        effort: str,
+        judge: Judge,
         limits: Limits,
         system_prompt: str,
         canary: str | None = None,
     ):
         self._client = client
-        self._model, self._effort, self._limits = model, effort, limits
+        self._judge, self._limits = judge, limits
         self._rules = system_prompt
         self._canary = canary or secrets.token_hex(16)
         self.requests_sent = 0
@@ -75,12 +74,12 @@ class JudgeModel(InstructorBaseRagasLLM):
         self.requests_sent += 1
         try:
             reply = await self._client.messages.parse(
-                model=self._model,
+                model=self._judge.model,
                 max_tokens=self._limits.max_reply_tokens,
                 system=system,
                 messages=[{"role": "user", "content": prompt}],
                 output_format=response_model,
-                output_config={"effort": self._effort},
+                output_config={"effort": self._judge.effort},
             )
         except pydantic.ValidationError:
             return _decide("schema", "")

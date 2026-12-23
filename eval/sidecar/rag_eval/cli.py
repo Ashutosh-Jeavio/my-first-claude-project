@@ -237,8 +237,7 @@ def _collect_from_app(entries, environ, save) -> list[AnswerRecord]:
 def _scorers(environ, config) -> tuple[RagasMetrics, JudgeModel]:
     llm = JudgeModel(
         AsyncAnthropic(api_key=environ["ANTHROPIC_API_KEY"].strip()),
-        model=config.judge.model,
-        effort=config.judge.effort,
+        judge=config.judge,
         limits=config.limits,
         system_prompt=load_system_prompt(),
     )

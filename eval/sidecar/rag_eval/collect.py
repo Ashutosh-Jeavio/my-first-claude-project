@@ -47,21 +47,21 @@ class AnswerRecord(BaseModel):
     error: str | None
 
 
+@dataclass(frozen=True)
+class Pacing:
+    """How the client waits between requests."""
+
+    sleep: Callable[[float], None] = time.sleep
+    jitter: Callable[[], float] = random.random
+    min_interval: float = 2.0
+
+
 class AppClient:
-    def __init__(
-        self,
-        base_url,
-        api_key,
-        *,
-        session=None,
-        sleep=time.sleep,
-        jitter=random.random,
-        min_interval=2.0,
-    ):
+    def __init__(self, base_url, api_key, *, session=None, pacing=Pacing()):
         self._base_url = base_url.rstrip("/")
         self._session = session or requests.Session()
         self._headers = {"Authorization": f"Bearer {api_key}"}
-        self._sleep, self._jitter, self._min_interval = sleep, jitter, min_interval
+        self._pacing = pacing
         self._answered, self._last_sent = False, None
         parts = urlsplit(self._base_url)
         if parts.username or parts.password:
@@ -88,7 +88,7 @@ class AppClient:
                     raise AppNotRunning(f"The app isn't running at {self._base_url}")
                 raise QuestionError("RATE_LIMITED" if status == 429 else "APP_UNAVAILABLE")
             LOG.warning("app retry attempt=%d status=%s", retries + 1, status or "-")
-            self._sleep(self._delay(response, retries))
+            self._pacing.sleep(self._delay(response, retries))
             retries += 1
 
     def _post(self, question):
@@ -111,19 +111,19 @@ class AppClient:
 
     def _pace(self):
         if self._last_sent is not None:
-            wait = self._min_interval - (time.monotonic() - self._last_sent)
+            wait = self._pacing.min_interval - (time.monotonic() - self._last_sent)
             if wait > 0:
-                self._sleep(wait)
+                self._pacing.sleep(wait)
         self._last_sent = time.monotonic()
 
     def _delay(self, response, retries):
         backoff = 2**retries
         if response is None or response.status_code != 429:
-            return backoff + self._jitter()
+            return backoff + self._pacing.jitter()
         try:
             seconds = int(response.headers.get("Retry-After", ""))
         except ValueError:
-            return backoff + self._jitter()
+            return backoff + self._pacing.jitter()
         return min(max(seconds, 0), MAX_RETRY_AFTER_SECONDS)
 
 
