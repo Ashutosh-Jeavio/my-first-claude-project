@@ -100,7 +100,10 @@ class AppClient:
                 timeout=TIMEOUT,
                 allow_redirects=False,
             )
-        except (requests.ConnectionError, requests.Timeout):
+        except requests.RequestException as error:
+            # A reply cut off midway still shows that the app is running.
+            if isinstance(error, requests.exceptions.ChunkedEncodingError):
+                self._answered = True
             return None
         self._answered = True
         return response

@@ -33,7 +33,7 @@ class VoyageEmbeddings(BaseRagasEmbedding):
                     timeout=TIMEOUT,
                     allow_redirects=False,
                 )
-            except (requests.ConnectionError, requests.Timeout):
+            except requests.RequestException:  # a reply cut off midway included
                 response = None
             if response is not None:
                 if response.status_code == 200:

@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 from rag_eval.errors import CredentialsRejected, QuestionError
 from rag_eval.voyage_embeddings import VoyageEmbeddings
@@ -18,7 +19,10 @@ class Session:
 
     def post(self, url, **kwargs):
         self.calls.append((url, kwargs))
-        return self.responses.pop(0)
+        next_response = self.responses.pop(0)
+        if isinstance(next_response, Exception):
+            raise next_response
+        return next_response
 
 
 def embed(session):
@@ -36,6 +40,17 @@ def test_the_request_has_no_input_type():
 
 def test_a_transient_error_is_retried():
     assert embed(Session(response(503), response(200)))
+
+
+def test_a_reply_cut_off_midway_is_retried():
+    cut = requests.exceptions.ChunkedEncodingError()
+    assert embed(Session(cut, response(200)))
+
+
+def test_replies_that_keep_being_cut_off_fail_only_that_question():
+    with pytest.raises(QuestionError) as raised:
+        embed(Session(*[requests.exceptions.ChunkedEncodingError()] * 4))
+    assert raised.value.code == "EMBEDDING_FAILED"
 
 
 @pytest.mark.parametrize("session", [Session(*[response(503)] * 4), Session(response(200, [0.1]))])

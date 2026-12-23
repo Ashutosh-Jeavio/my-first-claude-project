@@ -15,6 +15,9 @@ def ok(answer="35 credits. [Sources: 1]", sources=({"number": 1},)):
                      "meta": {"requestId": "00000000-0000-0000-0000-000000000001", "notices": []}}
 
 
+CUT_OFF = "cut off"
+
+
 @pytest.fixture
 def app():
     replies, seen = [], []
@@ -25,6 +28,12 @@ def app():
             seen.append((self.path, self.headers["Authorization"], json.loads(body)))
             status, headers, payload = replies.pop(0)
             self.send_response(status)
+            if payload == CUT_OFF:
+                # Promises more than it sends, then closes: the connection drops mid-reply.
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+                self.wfile.write(b"{")
+                return
             for name, value in headers.items():
                 self.send_header(name, value)
             self.end_headers()
@@ -72,6 +81,20 @@ def test_502_is_retried_then_given_up(app):
     with pytest.raises(QuestionError) as raised:
         client(url, sleeps).ask("q")
     assert raised.value.code == "APP_UNAVAILABLE" and sleeps == [1, 2, 4]
+
+
+def test_a_reply_cut_off_midway_is_retried(app):
+    url, replies, _ = app
+    replies.extend([(200, {}, CUT_OFF), ok()])
+    assert client(url, []).ask("q").has_sources
+
+
+def test_replies_that_keep_being_cut_off_fail_only_that_question(app):
+    url, replies, _ = app
+    replies.extend([(200, {}, CUT_OFF)] * 4)
+    with pytest.raises(QuestionError) as raised:
+        client(url, []).ask("q")
+    assert raised.value.code == "APP_UNAVAILABLE"
 
 
 def test_401_stops_the_run(app):
