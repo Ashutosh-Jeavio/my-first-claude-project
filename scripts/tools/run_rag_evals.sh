@@ -18,4 +18,10 @@ done
 
 # The sidecar needs none of the app's own secrets.
 unset PGVECTOR_PASSWORD GEMINI_API_KEY RAG_AUDIT_HMAC_KEY
-exec "$(sidecar_python)" eval/sidecar/ragas_eval.py evaluate --dataset "$dataset"
+# A missing package would otherwise end with no JSON line, or with 1, the code for a failed gate.
+python="$(sidecar_python)" || python=""
+if [ -z "$python" ] || ! PYTHONPATH=eval/sidecar "$python" -c 'import rag_eval.cli' >&2; then
+  printf '%s\n' '{"error":{"code":"STARTUP_FAILED","message":"The evaluation sidecar is not installed. See Evaluation in CLAUDE.md. Details are on stderr."}}'
+  exit 2
+fi
+exec "$python" eval/sidecar/ragas_eval.py evaluate --dataset "$dataset"
