@@ -87,6 +87,7 @@ class AppClient:
                 if not self._answered:
                     raise AppNotRunning(f"The app isn't running at {self._base_url}")
                 raise QuestionError("RATE_LIMITED" if status == 429 else "APP_UNAVAILABLE")
+            LOG.warning("app retry attempt=%d status=%s", retries + 1, status or "-")
             self._sleep(self._delay(response, retries))
             retries += 1
 

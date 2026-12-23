@@ -97,6 +97,16 @@ def test_replies_that_keep_being_cut_off_fail_only_that_question(app):
     assert raised.value.code == "APP_UNAVAILABLE"
 
 
+def test_each_retry_is_logged_without_content(app, caplog):
+    url, replies, _ = app
+    replies.extend([(502, {}, {}), (200, {}, CUT_OFF), ok()])
+    client(url, []).ask("secret-question")
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("WARNING", "app retry attempt=1 status=502"),
+        ("WARNING", "app retry attempt=2 status=-"),
+    ]
+
+
 def test_401_stops_the_run(app):
     url, replies, _ = app
     replies.append((401, {}, {}))

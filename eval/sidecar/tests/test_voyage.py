@@ -53,6 +53,23 @@ def test_replies_that_keep_being_cut_off_fail_only_that_question():
     assert raised.value.code == "EMBEDDING_FAILED"
 
 
+def test_backoff_has_jitter():
+    sleeps = []
+    session = Session(response(429), response(503), response(200))
+    VoyageEmbeddings("test-key", session=session, sleep=sleeps.append,
+                     jitter=lambda: 0.5).embed_text("q")
+    assert sleeps == [1.5, 2.5]
+
+
+def test_each_retry_is_logged_without_content(caplog):
+    session = Session(response(429), requests.ConnectionError("secret-detail"), response(200))
+    VoyageEmbeddings("test-key", session=session, sleep=lambda _: None).embed_text("secret-text")
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("WARNING", "voyage retry attempt=1 status=429"),
+        ("WARNING", "voyage retry attempt=2 status=-"),
+    ]
+
+
 @pytest.mark.parametrize("session", [Session(*[response(503)] * 4), Session(response(200, [0.1]))])
 def test_a_lasting_error_or_wrong_size_fails_the_question(session):
     with pytest.raises(QuestionError) as raised:

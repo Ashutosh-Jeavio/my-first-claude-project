@@ -1,6 +1,8 @@
 """Voyage embeddings for RAGAS's answer relevancy."""
 
 import asyncio
+import logging
+import random
 import time
 
 import requests
@@ -8,6 +10,7 @@ from ragas.embeddings.base import BaseRagasEmbedding
 
 from rag_eval.errors import CredentialsRejected, QuestionError
 
+LOG = logging.getLogger(__name__)
 URL = "https://api.voyageai.com/v1/embeddings"
 MODEL = "voyage-3.5"
 DIMENSIONS = 1024
@@ -16,11 +19,11 @@ MAX_RETRIES = 3
 
 
 class VoyageEmbeddings(BaseRagasEmbedding):
-    def __init__(self, api_key, *, session=None, sleep=time.sleep):
+    def __init__(self, api_key, *, session=None, sleep=time.sleep, jitter=random.random):
         super().__init__()
         self._session = session or requests.Session()
         self._headers = {"Authorization": f"Bearer {api_key}"}
-        self._sleep = sleep
+        self._sleep, self._jitter = sleep, jitter
 
     def embed_text(self, text, **kwargs):
         for attempt in range(MAX_RETRIES + 1):
@@ -43,7 +46,9 @@ class VoyageEmbeddings(BaseRagasEmbedding):
                 if response.status_code != 429 and response.status_code < 500:
                     break
             if attempt < MAX_RETRIES:
-                self._sleep(2**attempt)
+                status = "-" if response is None else response.status_code
+                LOG.warning("voyage retry attempt=%d status=%s", attempt + 1, status)
+                self._sleep(2**attempt + self._jitter())
         raise QuestionError("EMBEDDING_FAILED")
 
     async def aembed_text(self, text, **kwargs):
