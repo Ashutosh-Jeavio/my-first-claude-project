@@ -18,6 +18,12 @@ Overlap stays 50 either way.
 7. Compare, giving each run's `target/eval/<timestamp>/metrics.json`, with the sidecar's Python:
    `python eval/sidecar/ragas_eval.py compare --baseline <baseline-1> --baseline <baseline-2> --candidate <overlap-10>`.
 
+8. The database still holds the chunks made with overlap 10, and `run_rag_evals` doesn't reload the
+   documents. Load them again at overlap 50, or throw the database away. To load them, leave
+   `RAG_CHUNKING_OVERLAP` unset, put the variables from step 1 in the environment (the app doesn't
+   read `.env`) and run
+   `java -jar target/rag-system-*.jar --spring.profiles.active=eval --rag.evaluation.mode=ingest-only`.
+
 A candidate is worse when a gated score falls below the baselines' mean by more than the two
 baselines differ.
 
