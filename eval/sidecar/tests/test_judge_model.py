@@ -102,6 +102,22 @@ def test_a_rejected_key_stops_the_run():
         ask(judge(Client(error)))
 
 
+@pytest.mark.parametrize("error_class, status, logged", [
+    (anthropic.BadRequestError, 400, "error=BadRequestError status=400"),
+    (anthropic.APIConnectionError, None, "error=APIConnectionError status=-"),
+])
+def test_an_api_error_is_logged_by_class_and_status_only(caplog, error_class, status, logged):
+    error = error_class.__new__(error_class)
+    error.message = "secret-detail"
+    if status:
+        error.status_code = status
+    with pytest.raises(QuestionError) as raised:
+        ask(judge(Client(error)), "secret-prompt")
+    assert raised.value.code == "JUDGE_UNAVAILABLE"
+    assert f"judge_unavailable ref=- {logged}" in caplog.text
+    assert "secret" not in caplog.text
+
+
 def test_the_log_carries_no_content(caplog):
     caplog.set_level("INFO")
     ask(judge(Client(reply(reason="secret-reason"))), "secret-prompt")

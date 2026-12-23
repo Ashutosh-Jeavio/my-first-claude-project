@@ -91,6 +91,13 @@ class JudgeModel(InstructorBaseRagasLLM):
         ) as error:
             raise CredentialsRejected("Claude refused the key or the model") from error
         except anthropic.APIError as error:  # the SDK has already retried
+            # Class and status only (DATA-33): they tell a permanent error from an outage.
+            LOG.warning(
+                "judge_unavailable ref=%s error=%s status=%s",
+                current_ref.get(),
+                type(error).__name__,
+                getattr(error, "status_code", "-"),
+            )
             raise QuestionError("JUDGE_UNAVAILABLE") from error
         return self._check(reply)
 
