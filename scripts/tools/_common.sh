@@ -6,12 +6,7 @@ run_tool() {
   shift
   cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-  if [ -f .env ]; then
-    set -a
-    # A .env saved on Windows has CRLF endings, which would end up inside the values.
-    . <(tr -d '\r' < .env)
-    set +a
-  fi
+  load_env
 
   local jar
   jar="$(find_jar)"
@@ -58,4 +53,25 @@ startup_failed() {
     status=1
   fi
   exit "$status"
+}
+
+load_env() {
+  if [ -f .env ]; then
+    set -a
+    # A .env saved on Windows has CRLF endings, which would end up inside the values.
+    . <(tr -d '\r' < .env)
+    set +a
+  fi
+}
+
+# The sidecar's own virtual environment when there is one.
+sidecar_python() {
+  local candidate
+  for candidate in eval/sidecar/.venv/Scripts/python.exe eval/sidecar/.venv/bin/python; do
+    if [ -x "$candidate" ]; then
+      printf '%s' "$candidate"
+      return
+    fi
+  done
+  command -v python3 || command -v python
 }

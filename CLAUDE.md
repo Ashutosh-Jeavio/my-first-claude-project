@@ -63,6 +63,7 @@ rag.generation.timeout: 30s
 rag.security.callers: []
 rag.audit.hmac-key: ${RAG_AUDIT_HMAC_KEY}
 rag.web.cors.allowed-origins: []
+rag.evaluation.mode: full
 ```
 
 ## Querying
@@ -102,7 +103,7 @@ All under `com.capstone.rag`.
 | `query` | `POST /api/query` and the retrieval audit | `docs/specs/TKT-8-query-pipeline-design.md` |
 | `security` | API-key authentication | `docs/specs/TKT-8-query-pipeline-design.md` |
 | `web` | Envelope, errors, request ID, CORS | `docs/specs/TKT-8-query-pipeline-design.md` |
-| `evaluation` | Query evaluation (`eval` profile) | `docs/specs/TKT-8-query-pipeline-design.md` |
+| `evaluation` | Query evaluation and document loading (`eval` profile) | `docs/specs/TKT-8-query-pipeline-design.md` |
 | `tools` | Read-only developer tools | `.claude/tools.json` |
 | `config` | Shared typed settings | none |
 
@@ -111,7 +112,7 @@ All under `com.capstone.rag`.
 
 ## Invariants
 - Never call the Gemini API directly - always go through Spring AI abstraction.
-- Only `VoyageEmbeddingModel` calls Voyage over HTTP.
+- Only `VoyageEmbeddingModel` calls Voyage over HTTP; the evaluation sidecar (`eval/sidecar`) may too, for scoring only.
 - Secrets come from environment variables and are never written to a file or a log.
 - The schema changes only through Flyway migrations.
 - Constructor injection only; `@ConfigurationProperties` records are `@Validated`.
@@ -124,6 +125,27 @@ Declared in `.claude/tools.json`; run under Git Bash on Windows.
 - `scripts/tools/query_vectors.sh --query=<text> --top-k=<n>`
 - `scripts/tools/inspect_chunks.sh --document-id=<64 hex> --limit=<n>`
 - `scripts/tools/run_ingestion_test.sh --test-class=<Name>` (runs Maven, then reads the reports)
+- `scripts/tools/run_rag_evals.sh --dataset=<path>` (needs a running app; calls paid services)
+
+## Evaluation
+The sidecar in `eval/sidecar` (Python 3.13) scores the app's answers with RAGAS and a Claude judge
+and applies the gate. Set it up with a virtual environment in `eval/sidecar/.venv`, then, with that
+environment's Python, `pip install --require-hashes -r eval/sidecar/requirements.txt`. Its tests are
+`python -m pytest eval/sidecar`.
+
+- `python eval/sidecar/ragas_eval.py evaluate [--dataset <path>] [--label <text>] [--enforce-gate]`
+- `python eval/sidecar/ragas_eval.py score --answers <answers.json> [--enforce-gate]`
+- `python eval/sidecar/ragas_eval.py compare --baseline <metrics.json> --baseline <metrics.json> --candidate <metrics.json>`
+- `scripts/eval/run_full_eval.sh [--overlap=<n>] [--label=<text>] [--enforce-gate]` loads the test
+  documents, starts the app with `eval-api`, evaluates it and stops it.
+- `eval/sidecar/create_reader.py` creates the read-only database login `rag_eval_reader`.
+
+Variables: `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY`; `RAG_EVAL_API_URL`, `RAG_EVAL_API_KEY`,
+`RAG_EVAL_DB_URL`, `RAG_EVAL_DB_USER` and `RAG_EVAL_DB_PASSWORD` for the running app and its
+database; `RAG_CALLER_RAG_EVAL_KEY_SHA256` for the `eval-api` profile. `run_full_eval.sh` makes the
+last two groups itself.
+
+See `docs/evaluation/TKT-9-rag-evaluation.md` and `docs/evaluation/rag-diagnosis.md`.
 
 ## No Docker
 The integration tests can't run without Docker. A throwaway local profile with Spring AI's

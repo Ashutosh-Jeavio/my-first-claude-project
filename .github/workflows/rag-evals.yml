@@ -1,0 +1,123 @@
+name: rag-evals
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rag-evals-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sidecar-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes -r eval/sidecar/requirements.txt
+      - run: python -m pytest eval/sidecar -q
+
+  # Always reports, so it can be made a required check.
+  rag-evals:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # --no-renames, so a file moved out of a relevant folder is still listed.
+          files="$(git -c core.quotepath=off diff --no-renames --name-only "$BASE_SHA...HEAD")"
+          relevant="$(printf '%s\n' "$files" | python3 eval/sidecar/rag_eval/changes.py)"
+          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
+
+      # Every later step runs unless the answer is exactly "false".
+      - name: Not needed
+        if: steps.changes.outputs.relevant == 'false'
+        run: echo "RAG evaluation not needed - no relevant file changed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check that the paid services can be used
+        if: steps.changes.outputs.relevant != 'false'
+        env:
+          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          HAS_KEYS: ${{ secrets.VOYAGE_API_KEY != '' && secrets.GEMINI_API_KEY != '' && secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$FROM_FORK" = "true" ] || [ "$HAS_KEYS" != "true" ]; then
+            echo "::error::This change needs a RAG evaluation, which has no keys here. A maintainer must run it from a branch in this repository with the three secrets set."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.changes.outputs.relevant != 'false'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.changes.outputs.relevant != 'false'
+        with:
+          python-version: "3.13"
+
+      - name: Install the sidecar
+        if: steps.changes.outputs.relevant != 'false'
+        run: python -m pip install --require-hashes -r eval/sidecar/requirements.txt
+
+      - name: Start PostgreSQL with pgvector
+        if: steps.changes.outputs.relevant != 'false'
+        run: |
+          set -euo pipefail
+          password="$(openssl rand -hex 24)"
+          hmac="$(openssl rand -base64 48 | tr -d '\n')"
+          echo "::add-mask::$password"
+          echo "::add-mask::$hmac"
+          docker run -d --name pgvector -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD="$password" \
+            ankane/pgvector@sha256:956744bd14e9cbdf639c61c2a2a7c7c2c48a9c8cdd42f7de4ac034f4e96b90f8
+          for _ in $(seq 1 60); do
+            docker exec pgvector pg_isready -h 127.0.0.1 -U postgres && break
+            sleep 1
+          done
+          {
+            echo "PGVECTOR_URL=jdbc:postgresql://localhost:5432/postgres"
+            echo "PGVECTOR_USER=postgres"
+            echo "PGVECTOR_PASSWORD=$password"
+            echo "RAG_AUDIT_HMAC_KEY=$hmac"
+          } >> "$GITHUB_ENV"
+
+      - name: Evaluate
+        id: evaluate
+        if: steps.changes.outputs.relevant != 'false'
+        timeout-minutes: 45
+        env:
+          VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: scripts/eval/run_full_eval.sh --enforce-gate --label="pr-$PR_NUMBER"
+
+      - name: Summarise the scores
+        if: always() && steps.evaluate.outcome != 'skipped'
+        run: python3 eval/sidecar/rag_eval/summary.py target/eval >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.evaluate.outcome != 'skipped'
+        with:
+          name: rag-eval-results
+          path: |
+            target/eval/*/answers.json
+            target/eval/*/metrics.json
+          retention-days: 30
+          if-no-files-found: warn

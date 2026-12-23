@@ -8,3 +8,6 @@ target/
 .vscode/
 logs/
 *.log
+.venv/
+__pycache__/
+.pytest_cache/

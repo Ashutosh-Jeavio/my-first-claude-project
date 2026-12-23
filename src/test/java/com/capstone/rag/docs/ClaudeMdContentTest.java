@@ -135,6 +135,20 @@ class ClaudeMdContentTest {
     }
   }
 
+  @Test
+  void listsTheEvaluationSidecarAndItsVoyageException() throws IOException {
+    assertThat(root())
+        .contains(
+            "Only `VoyageEmbeddingModel` calls Voyage over HTTP; the evaluation sidecar (`eval/sidecar`) may too, for scoring only.",
+            "scripts/tools/run_rag_evals.sh",
+            "scripts/eval/run_full_eval.sh",
+            "ragas_eval.py",
+            "rag.evaluation.mode",
+            "ANTHROPIC_API_KEY",
+            "RAG_EVAL_API_KEY");
+    assertThat(packageNotes("evaluation")).contains("ingest-only", "eval-api", "TKT-9");
+  }
+
   private static String packageNotes(String name) throws IOException {
     String notes = Files.readString(PACKAGES.resolve(name).resolve("CLAUDE.md"));
     assertThat(notes.lines())

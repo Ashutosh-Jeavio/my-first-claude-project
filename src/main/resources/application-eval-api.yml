@@ -1,0 +1,12 @@
+# The API the evaluation asks: this machine only, one caller.
+server:
+  address: 127.0.0.1
+
+rag:
+  security:
+    callers:
+      - id: rag-eval
+        key-sha256: "${RAG_CALLER_RAG_EVAL_KEY_SHA256}"
+        tenant-id: eval
+        clearance: internal
+        roles: [eval]
