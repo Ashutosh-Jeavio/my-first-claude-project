@@ -1,19 +1,15 @@
 package com.capstone.rag.evaluation;
 
 import com.capstone.rag.config.CallerIdentity;
+import com.capstone.rag.config.EvaluationProperties;
 import com.capstone.rag.config.GenerationProperties;
-import com.capstone.rag.config.IngestionProperties;
 import com.capstone.rag.config.RetrievalProperties;
 import com.capstone.rag.config.SensitivityLabel;
 import com.capstone.rag.contextbuilder.BuiltContext;
 import com.capstone.rag.contextbuilder.ContextPolicy;
-import com.capstone.rag.documentloader.DocumentSource;
 import com.capstone.rag.generation.Answer;
 import com.capstone.rag.generation.GenerationRequest;
 import com.capstone.rag.generation.UngroundedAnswerGenerator;
-import com.capstone.rag.ingestion.Decision;
-import com.capstone.rag.ingestion.DocumentOutcome;
-import com.capstone.rag.ingestion.IngestionService;
 import com.capstone.rag.query.Citation;
 import com.capstone.rag.queryembedding.ScreenedQuestion;
 import com.capstone.rag.retrieval.RetrievalRequest;
@@ -47,7 +43,6 @@ import org.springframework.stereotype.Component;
 @Profile("eval")
 class EvaluationRunner implements ApplicationRunner {
 
-  private static final String CONNECTOR = "eval";
   private static final Path CORPUS = Path.of("eval", "corpus");
   private static final Path QUESTIONS = Path.of("eval", "questions.json");
   private static final List<Integer> TOP_KS = List.of(3, 5, 7);
@@ -57,8 +52,8 @@ class EvaluationRunner implements ApplicationRunner {
 
   private final AnswerPipeline pipeline;
   private final UngroundedAnswerGenerator ungrounded;
-  private final IngestionService ingestion;
-  private final IngestionProperties ingestionProperties;
+  private final CorpusLoader loader;
+  private final EvaluationProperties evaluation;
   private final RetrievalProperties retrieval;
   private final GenerationProperties generation;
   private final ObjectMapper objectMapper;
@@ -66,15 +61,15 @@ class EvaluationRunner implements ApplicationRunner {
   EvaluationRunner(
       AnswerPipeline pipeline,
       UngroundedAnswerGenerator ungrounded,
-      IngestionService ingestion,
-      IngestionProperties ingestionProperties,
+      CorpusLoader loader,
+      EvaluationProperties evaluation,
       RetrievalProperties retrieval,
       GenerationProperties generation,
       ObjectMapper objectMapper) {
     this.pipeline = pipeline;
     this.ungrounded = ungrounded;
-    this.ingestion = ingestion;
-    this.ingestionProperties = ingestionProperties;
+    this.loader = loader;
+    this.evaluation = evaluation;
     this.retrieval = retrieval;
     this.generation = generation;
     this.objectMapper = objectMapper;
@@ -82,16 +77,11 @@ class EvaluationRunner implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments arguments) throws IOException {
+    if (evaluation.mode() != EvaluationProperties.Mode.FULL) {
+      return;
+    }
     Instant started = Instant.now();
-    Path root =
-        Path.of(
-                ingestionProperties
-                    .connector(CONNECTOR)
-                    .orElseThrow(
-                        () -> new IllegalStateException("The eval connector is not configured"))
-                    .root())
-            .toAbsolutePath();
-    ingest(new CorpusRenderer().render(CORPUS, root));
+    Path root = loader.load(List.of(CORPUS));
     List<EvaluationQuestion> questions =
         objectMapper.readValue(
             QUESTIONS.toFile(), new TypeReference<List<EvaluationQuestion>>() {});
@@ -115,20 +105,6 @@ class EvaluationRunner implements ApplicationRunner {
                 .map(this::askWithoutRetrieval)
                 .toList(),
             runs.stream().map(EvaluationResults::summarize).toList()));
-  }
-
-  private void ingest(List<Path> files) {
-    List<DocumentSource> sources =
-        files.stream().map(f -> new DocumentSource(CONNECTOR, f.toUri(), null)).toList();
-    for (DocumentOutcome outcome : ingestion.ingest(sources).outcomes()) {
-      if (outcome.decision() != Decision.ACCEPTED) {
-        throw new IllegalStateException(
-            "A corpus document was not ingested: "
-                + outcome.decision()
-                + " "
-                + outcome.reasonCode());
-      }
-    }
   }
 
   private CallPacer pacer() {

@@ -1,0 +1,20 @@
+[judge]
+model = "claude-sonnet-5-6"
+effort = "medium"
+
+[gate]
+faithfulness_min = 0.80
+context_precision_min = 0.70
+unscored_max_ratio = 0.05
+
+[production_target]
+faithfulness_min = 0.85
+context_precision_min = 0.75
+
+[limits]
+max_request_chars = 60000
+max_reply_tokens = 8000
+max_requests_per_run = 1000
+
+[scoring]
+concurrency = 4

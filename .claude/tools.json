@@ -27,6 +27,13 @@
       "command": "scripts/tools/run_ingestion_test.sh",
       "input_schema": { "type": "object",
         "properties": { "testClass": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9_]*(Test|IT)$" } },
-        "required": ["testClass"], "additionalProperties": false } }
+        "required": ["testClass"], "additionalProperties": false } },
+    { "name": "run_rag_evals",
+      "description": "Ask the evaluation questions through the running app and return RAGAS and judge scores as JSON. Calls paid services.",
+      "command": "scripts/tools/run_rag_evals.sh",
+      "input_schema": { "type": "object",
+        "properties": { "dataset": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.json$",
+                                     "default": "src/test/resources/eval/eval-dataset.json" } },
+        "additionalProperties": false } }
   ]
 }

@@ -96,7 +96,7 @@ final class CorpusRenderer {
     }
   }
 
-  private static List<String> wrapped(String text) {
+  static List<String> wrapped(String text) {
     List<String> lines = new ArrayList<>();
     for (String paragraph : text.split("\n")) {
       StringBuilder line = new StringBuilder();

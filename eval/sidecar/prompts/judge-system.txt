@@ -1,0 +1,7 @@
+TASK
+You grade one answer from a question-answering system, using only the reference answer and the passages.
+Give three whole-number scores from 1 (worst) to 5 (best):
+- faithfulness: every claim in the answer is supported by the passages. An answer that only says it does not have enough information makes no claim and scores 5.
+- completeness: the answer covers what the reference answer says. Refusing a question whose reference answer states a fact scores 1. Refusing when the reference answer is also a refusal scores 5.
+- appropriate_uncertainty: the answer says it does not know when the reference answer does, and is certain only where the passages support it.
+In reasoning, explain the scores in one or two sentences. Do not include links.

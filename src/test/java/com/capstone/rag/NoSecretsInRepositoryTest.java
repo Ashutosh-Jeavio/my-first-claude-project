@@ -26,6 +26,7 @@ class NoSecretsInRepositoryTest {
           Pattern.compile("\\bghp_[A-Za-z0-9]{36}"), // GitHub token
           Pattern.compile("\\bAKIA[0-9A-Z]{16}"), // AWS access key id
           Pattern.compile("\\bsk-[A-Za-z0-9]{20,}"), // generic secret key
+          Pattern.compile("\\bsk-ant-[A-Za-z0-9_-]{20,}"), // Anthropic key
           Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----"), // PEM private key
           Pattern.compile("jdbc:[a-z0-9]+://[^\\s/:@]+:[^\\s/@]+@")); // credentialed JDBC URL
 
@@ -48,6 +49,12 @@ class NoSecretsInRepositoryTest {
     assertThat(gitignore).exists();
     assertThat(Files.readAllLines(gitignore))
         .contains(".env*", "!.env.example", "target/", "*.pem", "*.key");
+  }
+
+  @Test
+  void anthropicKeysAreRecognised() {
+    String fake = "sk-" + "ant-api03-" + "testfake".repeat(4);
+    assertThat(SECRET_FORMATS).anyMatch(pattern -> pattern.matcher(fake).find());
   }
 
   private static void scan(Path file, String text, List<String> findings) {
